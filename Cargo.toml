@@ -37,7 +37,7 @@ asio = ["dep:asio-sys", "dep:num-traits"]
 # Experimental ASIO implementation with multi-driver support and no external build requirements.
 # Requires: ASIO drivers
 # Platform: Windows
-asio-new = []
+asio-new = ["dep:tap"]
 
 # Audio Worklet backend for WebAssembly
 # Provides lower-latency web audio processing compared to default Web Audio API
