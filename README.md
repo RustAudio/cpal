@@ -53,7 +53,7 @@ The minimum Rust version (MSRV) and minimum operating system / runtime version b
 | PulseAudio | Linux, BSD | 1.88 | — |
 | WASAPI / ASIO | Windows | 1.85 | Windows 10 |
 | New WASAPI (`-F wasapi-winrt`) | Windows | 1.95 | Windows 10 |
-| New ASIO (`-F asio-new`) | Windows | 1.95 | Windows 10 |
+| New ASIO (`-F asio-new`) | Windows | 1.100 | Windows 10 |
 | WASM (`wasm32-unknown-unknown`) | WebAssembly | 1.85 | — |
 | WASM (`wasm32-unknown-emscripten`) | WebAssembly | 1.85 | Emscripten 6.0.3, wasm-bindgen 0.2.127 |
 | WASM (`audioworklet`) | WebAssembly | nightly | — |
