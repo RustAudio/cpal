@@ -160,7 +160,7 @@ impl DeviceTrait for Device {
 
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
         // Loopback taps the device's output, so they share configs
-        self.supported_output_configs()
+        self.default_output_config()
     }
 
     fn build_input_stream_raw<D, E>(
