@@ -162,7 +162,7 @@ pub fn set_physical_format(
 ///
 /// "Nominal" is CoreAudio's term for the rate the device is configured to run at, as opposed to
 /// the actual rate measured from its hardware clock (`kAudioDevicePropertyActualSampleRate`).
-fn nominal_sample_rate(audio_device_id: AudioObjectID) -> Result<f64, coreaudio::Error> {
+pub(super) fn nominal_sample_rate(audio_device_id: AudioObjectID) -> Result<f64, coreaudio::Error> {
     // SAFETY: kAudioDevicePropertyNominalSampleRate is documented to return an f64.
     unsafe { get_property(audio_device_id, NOMINAL_SAMPLE_RATE_ADDRESS) }
 }

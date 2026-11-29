@@ -81,6 +81,9 @@ enum MonitorEvent {
     Lost(Error),
     /// The device's buffer frame size changed, so the cached buffer depth is stale.
     LatencyChanged,
+    /// CoreAudio notified a nominal sample rate change. It also does so when nothing changed, for
+    /// example when a mic mode such as Voice Isolation reconfigures the device for a new client.
+    RateChanged,
 }
 
 /// Device-scoped property address, the shape every listener here uses.
@@ -89,6 +92,21 @@ fn device_address(selector: AudioObjectPropertySelector) -> AudioObjectPropertyA
         mSelector: selector,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
+    }
+}
+
+/// Returns the error to report for a nominal sample rate notification, or `None` if the device
+/// still runs at `stream_rate`.
+fn rate_change_error(
+    current_rate: Result<f64, coreaudio::Error>,
+    stream_rate: SampleRate,
+) -> Option<Error> {
+    match current_rate {
+        Ok(rate) if (rate - stream_rate as f64).abs() < 1.0 => None,
+        _ => Some(Error::with_message(
+            ErrorKind::StreamInvalidated,
+            "Device sample rate changed",
+        )),
     }
 }
 
@@ -235,6 +253,7 @@ impl DisconnectManager {
         error_callback: Arc<Mutex<ErrorCallback>>,
         latency_refresh: LatencyRefresh,
         pending_xrun: Arc<AtomicBool>,
+        sample_rate: SampleRate,
     ) -> Result<Self, Error> {
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
         let (disconnect_tx, disconnect_rx) = mpsc::channel::<MonitorEvent>();
@@ -261,10 +280,7 @@ impl DisconnectManager {
                 device_id,
                 device_address(kAudioDevicePropertyNominalSampleRate),
                 move || {
-                    let _ = disconnect_tx_rate.send(MonitorEvent::Lost(Error::with_message(
-                        ErrorKind::StreamInvalidated,
-                        "Device sample rate changed",
-                    )));
+                    let _ = disconnect_tx_rate.send(MonitorEvent::RateChanged);
                 },
             );
 
@@ -319,6 +335,13 @@ impl DisconnectManager {
             move |event, stream| match event {
                 MonitorEvent::Lost(err) => report_lost(stream, &error_callback, err),
                 MonitorEvent::LatencyChanged => refresh_latency(stream, &latency_refresh),
+                MonitorEvent::RateChanged => {
+                    if let Some(err) =
+                        rate_change_error(format::nominal_sample_rate(device_id), sample_rate)
+                    {
+                        report_lost(stream, &error_callback, err);
+                    }
+                }
             },
         )?;
 
@@ -623,10 +646,29 @@ impl StreamTrait for Stream {
 
 #[cfg(test)]
 mod test {
+    use super::rate_change_error;
     use crate::{
-        CallbackInfo, Sample, default_host,
+        CallbackInfo, ErrorKind, Sample, default_host,
         traits::{DeviceTrait, HostTrait, StreamTrait},
     };
+
+    /// CoreAudio can notify a rate change without the rate changing. The stream must survive that.
+    #[test]
+    fn rate_notification_without_a_rate_change_keeps_the_stream() {
+        assert!(rate_change_error(Ok(48_000.0), 48_000).is_none());
+    }
+
+    #[test]
+    fn rate_notification_with_a_new_rate_invalidates_the_stream() {
+        let err = rate_change_error(Ok(44_100.0), 48_000).expect("stream should be invalidated");
+        assert_eq!(err.kind(), ErrorKind::StreamInvalidated);
+    }
+
+    #[test]
+    fn rate_notification_with_an_unreadable_rate_invalidates_the_stream() {
+        let read_failed = Err(coreaudio::Error::Unknown(-1));
+        assert!(rate_change_error(read_failed, 48_000).is_some());
+    }
 
     #[test]
     fn test_play() {

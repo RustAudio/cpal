@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CoreAudio**: Fix sample rate changes waiting on a device that has been disconnected.
 - **CoreAudio**: Fix stream creation taking longer than the timeout while the device changes format.
 - **CoreAudio**: Fix timestamps going stale when the device's buffer size changes during a stream.
+- **CoreAudio**: Streams are no longer invalidated by a sample rate change notification that leaves the rate unchanged, as sent when a mic mode such as Voice Isolation reconfigures the device.
 - **iOS**: Fix timestamps and `buffer_size()` being off when the stream sample rate differs from the hardware rate.
 - **JACK**: Channel enumeration is capped at the physical system port count again.
 - **JACK**: Streams no longer panic when the server delivers a larger period than the negotiated buffer size.
