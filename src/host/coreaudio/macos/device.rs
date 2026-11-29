@@ -563,14 +563,6 @@ impl Device {
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         self.default_config(kAudioObjectPropertyScopeOutput)
     }
-
-    /// Check if this device supports input (recording).
-    fn supports_input(&self) -> bool {
-        // Check if the device has input channels by trying to get its input configuration
-        self.supported_input_configs()
-            .map(|mut configs| configs.next().is_some())
-            .unwrap_or(false)
-    }
 }
 
 impl Device {
