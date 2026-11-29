@@ -125,7 +125,7 @@ impl DeviceTrait for Device {
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         Self::default_output_config(self)
     }
-    
+
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
         Self::default_loopback_config(self)
     }
