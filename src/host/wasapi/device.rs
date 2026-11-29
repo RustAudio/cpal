@@ -102,6 +102,10 @@ impl DeviceTrait for Device {
         self.data_flow() == Audio::eRender
     }
 
+    fn supports_loopback(&self) -> bool {
+        self.data_flow() == Audio::eRender
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         Self::supported_input_configs(self)
     }
@@ -110,12 +114,20 @@ impl DeviceTrait for Device {
         Self::supported_output_configs(self)
     }
 
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+        Self::supported_loopback_configs(self)
+    }
+
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
         Self::default_input_config(self)
     }
 
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         Self::default_output_config(self)
+    }
+    
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        Self::default_loopback_config(self)
     }
 
     fn build_input_stream_raw<D, E>(
@@ -157,6 +169,28 @@ impl DeviceTrait for Device {
         let error_callback: ErrorCallbackArc = Arc::new(Mutex::new(error_callback));
         let monitor = self.default_device_monitor()?;
         let stream = Stream::new_output(stream_inner, data_callback, error_callback, monitor)?;
+        stream.signal_ready();
+        Ok(stream)
+    }
+
+    fn build_loopback_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        // does this need changing?
+        let stream_inner = self.build_input_stream_raw_inner(config, sample_format, timeout)?;
+        let error_callback: ErrorCallbackArc = Arc::new(Mutex::new(error_callback));
+        let monitor = self.default_device_monitor()?;
+        // and this too?
+        let stream = Stream::new_input(stream_inner, data_callback, error_callback, monitor)?;
         stream.signal_ready();
         Ok(stream)
     }
@@ -760,6 +794,26 @@ impl Device {
         }
     }
 
+    pub fn supported_loopback_configs(&self) -> Result<SupportedLoopbackConfigs, Error> {
+        if self.data_flow() == Audio::eRender {
+            // I hope this works, but I doubt it will, see these comments
+            // > // Output streams use AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM so Initialize accepts any
+            // > // format regardless of what IsFormatSupported returns. Capture streams do not;
+            // > // only native formats will work.
+            // > let is_output = self.data_flow() == Audio::eRender;
+            //
+            // I may have to make a custom method to get loopback ones, or make supported_formats take eRender/eCapture explicitely,
+            // only testing shall tell
+            self.supported_formats()
+        // Can't be loopback if it's an input device
+        } else {
+            Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "loopback does not exist for input devices",
+            ))
+        }
+    }
+
     // We always create voices in shared mode, therefore all samples go through an audio
     // processor to mix them together.
     //
@@ -836,6 +890,18 @@ impl Device {
             Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
                 "Device does not support output",
+            ))
+        }
+    }
+
+    pub fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        if self.data_flow() == Audio::eRender {
+            // I think this should work for loopback aswell, will remove this comment after testing
+            self.default_format()
+        } else {
+            Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support loopback as it is an input device",
             ))
         }
     }
