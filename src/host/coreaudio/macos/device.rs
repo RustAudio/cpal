@@ -41,7 +41,9 @@ use objc2_core_audio_types::{
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
-pub use super::enumerate::{SupportedInputConfigs, SupportedOutputConfigs};
+pub use super::enumerate::{
+    SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+};
 use super::{
     DefaultOutputMonitor, DisconnectManager, Monitor, Stream, asbd_from_config, check_os_status,
     format::{set_physical_format, set_sample_rate},
@@ -119,6 +121,7 @@ fn get_io_buffer_frame_size_range(device_id: AudioDeviceID) -> Result<SupportedB
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

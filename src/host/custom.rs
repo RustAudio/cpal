@@ -40,6 +40,7 @@ impl Host {
         T::Device: Clone,
         <T::Device as DeviceTrait>::SupportedInputConfigs: Clone,
         <T::Device as DeviceTrait>::SupportedOutputConfigs: Clone,
+        <T::Device as DeviceTrait>::SupportedLoopbackConfigs: Clone,
     {
         Self(Box::new(host))
     }
@@ -73,6 +74,7 @@ impl Device {
         T: DeviceTrait + Clone + 'static,
         T::SupportedInputConfigs: Clone,
         T::SupportedOutputConfigs: Clone,
+        T::SupportedLoopbackConfigs: Clone,
     {
         Self(Box::new(device))
     }
@@ -176,10 +178,13 @@ trait DeviceErased: Send + Sync {
     fn id(&self) -> Result<DeviceId, Error>;
     fn supports_input(&self) -> bool;
     fn supports_output(&self) -> bool;
+    fn supports_loopback(&self) -> bool;
     fn supported_input_configs(&self) -> Result<SupportedConfigs, Error>;
     fn supported_output_configs(&self) -> Result<SupportedConfigs, Error>;
+    fn supported_loopback_configs(&self) -> Result<SupportedConfigs, Error>;
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error>;
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error>;
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error>;
     fn build_input_stream_raw(
         &self,
         config: StreamConfig,
@@ -193,6 +198,14 @@ trait DeviceErased: Send + Sync {
         config: StreamConfig,
         sample_format: SampleFormat,
         data_callback: OutputCallback,
+        error_callback: ErrorCallback,
+        timeout: Option<Duration>,
+    ) -> Result<Stream, Error>;
+    fn build_loopback_stream_raw(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: InputCallback,
         error_callback: ErrorCallback,
         timeout: Option<Duration>,
     ) -> Result<Stream, Error>;
@@ -248,6 +261,7 @@ where
     T: DeviceTrait + Send + Sync + Clone + 'static,
     T::SupportedInputConfigs: Clone + 'static,
     T::SupportedOutputConfigs: Clone + 'static,
+    T::SupportedLoopbackConfigs: Clone + 'static,
     T::Stream: Send + Sync + 'static,
 {
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -266,6 +280,10 @@ where
         <T as DeviceTrait>::supports_output(self)
     }
 
+    fn supports_loopback(&self) -> bool {
+        <T as DeviceTrait>::supports_loopback(self)
+    }
+
     fn supported_input_configs(&self) -> Result<SupportedConfigs, Error> {
         <T as DeviceTrait>::supported_input_configs(self).map(supported_configs_to_erased)
     }
@@ -274,12 +292,20 @@ where
         <T as DeviceTrait>::supported_output_configs(self).map(supported_configs_to_erased)
     }
 
+    fn supported_loopback_configs(&self) -> Result<SupportedConfigs, Error> {
+        <T as DeviceTrait>::supported_loopback_configs(self).map(supported_configs_to_erased)
+    }
+
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
         <T as DeviceTrait>::default_input_config(self)
     }
 
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         <T as DeviceTrait>::default_output_config(self)
+    }
+
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        <T as DeviceTrait>::default_loopback_config(self)
     }
 
     fn build_input_stream_raw(
@@ -310,6 +336,25 @@ where
         timeout: Option<Duration>,
     ) -> Result<Stream, Error> {
         <T as DeviceTrait>::build_output_stream_raw(
+            self,
+            config,
+            sample_format,
+            data_callback,
+            error_callback,
+            timeout,
+        )
+        .map(stream_to_erased)
+    }
+
+    fn build_loopback_stream_raw(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: InputCallback,
+        error_callback: ErrorCallback,
+        timeout: Option<Duration>,
+    ) -> Result<Stream, Error> {
+        <T as DeviceTrait>::build_loopback_stream_raw(
             self,
             config,
             sample_format,
@@ -378,6 +423,8 @@ impl DeviceTrait for Device {
 
     type SupportedOutputConfigs = SupportedConfigs;
 
+    type SupportedLoopbackConfigs = SupportedConfigs;
+
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -396,6 +443,10 @@ impl DeviceTrait for Device {
         self.0.supports_output()
     }
 
+    fn supports_loopback(&self) -> bool {
+        self.0.supports_loopback()
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         self.0.supported_input_configs()
     }
@@ -404,12 +455,20 @@ impl DeviceTrait for Device {
         self.0.supported_output_configs()
     }
 
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+        self.0.supported_loopback_configs()
+    }
+
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
         self.0.default_input_config()
     }
 
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         self.0.default_output_config()
+    }
+
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        self.0.default_loopback_config()
     }
 
     fn build_input_stream_raw<D, E>(
@@ -446,6 +505,27 @@ impl DeviceTrait for Device {
         E: FnMut(Error) + Send + 'static,
     {
         self.0.build_output_stream_raw(
+            config,
+            sample_format,
+            Box::new(data_callback),
+            Box::new(error_callback),
+            timeout,
+        )
+    }
+
+    fn build_loopback_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.0.build_loopback_stream_raw(
             config,
             sample_format,
             Box::new(data_callback),

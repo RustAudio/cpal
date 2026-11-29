@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::{JACK_SAMPLE_FORMAT, stream::Stream};
-pub use crate::iter::{SupportedInputConfigs, SupportedOutputConfigs};
+pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
 use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
     DeviceDirection, DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
@@ -194,6 +194,7 @@ impl Device {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

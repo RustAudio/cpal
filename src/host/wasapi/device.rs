@@ -38,7 +38,7 @@ use windows::{
 };
 
 use super::stream::{AudioClientFlow, DefaultDeviceMonitor, PlaybackState, Stream, StreamInner};
-pub use crate::iter::{SupportedInputConfigs, SupportedOutputConfigs};
+pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
 use crate::{host::com, traits::DeviceTrait};
 
 // PKEY_AudioEndpoint properties not yet in windows-rs
@@ -83,6 +83,7 @@ pub struct Device {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
