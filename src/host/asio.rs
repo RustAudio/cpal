@@ -11,7 +11,9 @@ use std::{
 };
 
 pub use self::{
-    device::{Device, Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
+    device::{
+        Device, Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+    },
     stream::Stream,
 };
 use crate::{
