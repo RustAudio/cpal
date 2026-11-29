@@ -675,6 +675,7 @@ impl Device {
             error_callback_disconnect,
             (latency_frames, Scope::Input),
             pending_xrun_overload,
+            sample_rate,
         )?);
         // Capture never drains, so there are no frames to wait out.
         let stream = Stream::new(
@@ -843,6 +844,7 @@ impl Device {
                 error_callback,
                 (latency_frames.clone(), Scope::Output),
                 pending_xrun_overload,
+                sample_rate,
             )?)
         };
         let stream = Stream::new(inner_arc, monitor, draining, drain_frames, sample_rate);
