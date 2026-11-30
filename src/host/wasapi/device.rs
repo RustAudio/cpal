@@ -18,7 +18,8 @@ use crate::{
     InterfaceType, SampleFormat, SampleRate, StreamConfig, SupportedBufferSize,
     SupportedStreamConfig, SupportedStreamConfigRange,
     error::ResultExt,
-    host::{ErrorCallbackArc, com::ComString},
+    host::{ErrorCallbackArc, com::{self, ComString}, traits::DeviceTrait},
+    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs}
 };
 
 use windows::{
@@ -38,8 +39,6 @@ use windows::{
 };
 
 use super::stream::{AudioClientFlow, DefaultDeviceMonitor, PlaybackState, Stream, StreamInner};
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
-use crate::{host::com, traits::DeviceTrait};
 
 // PKEY_AudioEndpoint properties not yet in windows-rs
 
