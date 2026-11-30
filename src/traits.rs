@@ -241,7 +241,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
-            "loopback streams are not supported by this device",
+            "loopback streams are not supported by this host",
         ))
     }
 
@@ -285,7 +285,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
-            "loopback streams are not supported by this device",
+            "loopback streams are not supported by this host",
         ))
     }
 
@@ -316,7 +316,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
         if !self.supports_duplex() {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
-                "duplex streams are not supported by this device",
+                "duplex streams are not supported by this host",
             ));
         }
 
@@ -715,7 +715,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
-            "loopback streams are not supported by this device",
+            "loopback streams are not supported by this host",
         ))
     }
 
@@ -818,7 +818,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
-            "duplex streams are not supported by this device",
+            "duplex streams are not supported by this host",
         ))
     }
 }

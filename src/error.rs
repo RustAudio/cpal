@@ -44,10 +44,10 @@ pub enum ErrorKind {
     /// The device exists and may be functional, but the current process or user does not have
     /// permission to use it. Common causes include microphone privacy settings (iOS, macOS),
     /// missing audio group membership (Linux), or file permission errors.
-    /// 
+    ///
     /// Without the audio capture permission on macOS, you are given silence without an error.
     /// The app must be bundled with `NSAudioCaptureUsageDescription` to make denial visible.
-    /// 
+    ///
     /// Unlike [`DeviceNotAvailable`], which signals absence, this variant signals an
     /// authorization failure.
     ///
