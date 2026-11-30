@@ -10,10 +10,7 @@ use windows::Win32::Media::Audio;
     unused_imports,
     reason = "re-exported for public API via platform module"
 )]
-pub use self::device::{
-    Device, Devices, SupportedInputConfigs, SupportedOutputConfigs, default_input_device,
-    default_output_device,
-};
+pub use self::device::{Device, Devices, default_input_device, default_output_device};
 #[expect(
     unused_imports,
     reason = "re-exported for public API via platform module"

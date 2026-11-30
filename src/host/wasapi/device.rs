@@ -18,8 +18,12 @@ use crate::{
     InterfaceType, SampleFormat, SampleRate, StreamConfig, SupportedBufferSize,
     SupportedStreamConfig, SupportedStreamConfigRange,
     error::ResultExt,
-    host::{ErrorCallbackArc, com::{self, ComString}, traits::DeviceTrait},
-    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs}
+    host::{
+        ErrorCallbackArc,
+        com::{self, ComString},
+    },
+    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
+    traits::DeviceTrait,
 };
 
 use windows::{
