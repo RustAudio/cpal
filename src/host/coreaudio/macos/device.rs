@@ -580,6 +580,15 @@ impl Device {
     {
         crate::validate_stream_config(&config)?;
 
+        // If the device doesn't support input, return `ErrorKind::UnsupportedOperation`, before it falls
+        // through to `ErrorKind::UnsupportedConfig`.
+        if !DeviceTrait::supports_input(self) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
+        }
+
         // One budget for every wait below, not one per step.
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
 
