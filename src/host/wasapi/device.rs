@@ -142,7 +142,7 @@ impl DeviceTrait for Device {
         D: FnMut(&Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static,
     {
-        let stream_inner = self.build_input_stream_raw_inner(config, sample_format, timeout)?;
+        let stream_inner = self.build_input_stream_raw_inner(config, sample_format, timeout, false)?;
         let error_callback: ErrorCallbackArc = Arc::new(Mutex::new(error_callback));
         let monitor = self.default_device_monitor()?;
         let stream = Stream::new_input(stream_inner, data_callback, error_callback, monitor)?;
@@ -185,11 +185,9 @@ impl DeviceTrait for Device {
         D: FnMut(&Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static,
     {
-        // does this need changing?
-        let stream_inner = self.build_input_stream_raw_inner(config, sample_format, timeout)?;
+        let stream_inner = self.build_input_stream_raw_inner(config, sample_format, timeout, true)?;
         let error_callback: ErrorCallbackArc = Arc::new(Mutex::new(error_callback));
         let monitor = self.default_device_monitor()?;
-        // and this too?
         let stream = Stream::new_input(stream_inner, data_callback, error_callback, monitor)?;
         stream.signal_ready();
         Ok(stream)
@@ -911,6 +909,7 @@ impl Device {
         config: StreamConfig,
         sample_format: SampleFormat,
         activation_timeout: Option<Duration>,
+        loopback: bool,
     ) -> Result<StreamInner, Error> {
         crate::validate_stream_config(&config)?;
         unsafe {
@@ -930,7 +929,7 @@ impl Device {
 
             let mut stream_flags = DEFAULT_FLAGS;
 
-            if self.data_flow() == Audio::eRender {
+            if loopback {
                 stream_flags |= Audio::AUDCLNT_STREAMFLAGS_LOOPBACK;
             }
 
