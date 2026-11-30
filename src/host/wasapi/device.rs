@@ -777,41 +777,35 @@ impl Device {
     }
 
     pub fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
-        if self.data_flow() == Audio::eCapture {
-            self.supported_formats()
-        // If it's an output device, assume no input formats.
-        } else {
-            Ok(vec![].into_iter())
+        if self.data_flow() != Audio::eCapture {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "device does not support input",
+            ));
         }
+        self.supported_formats()
     }
 
     pub fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
-        if self.data_flow() == Audio::eRender {
-            self.supported_formats()
-        // If it's an input device, assume no output formats.
-        } else {
-            Ok(vec![].into_iter())
+        if self.data_flow() != Audio::eRender {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "device does not support output",
+            ));
         }
+
+        self.supported_formats()
     }
 
     pub fn supported_loopback_configs(&self) -> Result<SupportedLoopbackConfigs, Error> {
-        if self.data_flow() == Audio::eRender {
-            // I hope this works, but I doubt it will, see these comments
-            // > // Output streams use AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM so Initialize accepts any
-            // > // format regardless of what IsFormatSupported returns. Capture streams do not;
-            // > // only native formats will work.
-            // > let is_output = self.data_flow() == Audio::eRender;
-            //
-            // I may have to make a custom method to get loopback ones, or make supported_formats take eRender/eCapture explicitely,
-            // only testing shall tell
-            self.supported_formats()
-        // Can't be loopback if it's an input device
-        } else {
-            Err(Error::with_message(
+        if self.data_flow() != Audio::eRender {
+            return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
                 "loopback does not exist for input devices",
-            ))
+            ));
         }
+
+        self.supported_formats()
     }
 
     // We always create voices in shared mode, therefore all samples go through an audio
