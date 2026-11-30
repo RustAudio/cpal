@@ -637,6 +637,13 @@ impl Device {
     {
         crate::validate_stream_config(&config)?;
 
+        if !DeviceTrait::supports_loopback(self) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support loopback", // as it is an input device
+            ));
+        }
+
         // One budget for every wait below, not one per step.
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
 
