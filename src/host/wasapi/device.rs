@@ -941,12 +941,11 @@ impl Device {
                             "Stream configuration could not be converted to a compatible format",
                         )
                     })?;
-                let share_mode = Audio::AUDCLNT_SHAREMODE_SHARED;
 
                 // Finally, initializing the audio client
                 audio_client
                     .Initialize(
-                        share_mode,
+                        Audio::AUDCLNT_SHAREMODE_SHARED,
                         stream_flags,
                         buffer_duration,
                         0,
@@ -1044,12 +1043,11 @@ impl Device {
                             "Stream configuration could not be converted to a compatible format",
                         )
                     })?;
-                let share_mode = Audio::AUDCLNT_SHAREMODE_SHARED;
 
                 // Finally, initializing the audio client
                 audio_client
                     .Initialize(
-                        share_mode,
+                        Audio::AUDCLNT_SHAREMODE_SHARED,
                         DEFAULT_FLAGS
                             | Audio::AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
                             | Audio::AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
