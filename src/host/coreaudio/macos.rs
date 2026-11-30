@@ -685,25 +685,25 @@ mod test {
     }
 
     #[test]
-    fn test_record_output() {
+    fn test_loopback() {
         if std::env::var("CI").is_ok() {
-            println!("Skipping test_record_output in CI environment due to permissions");
+            println!("Skipping test_loopback in CI environment due to permissions");
             return;
         }
 
         let host = default_host();
         let device = host.default_output_device().unwrap();
 
-        let mut supported_configs_range = device.supported_output_configs().unwrap();
+        let mut supported_configs_range = device.supported_loopback_configs().unwrap();
         let supported_config = supported_configs_range
             .next()
             .unwrap()
             .with_max_sample_rate();
         let config = supported_config.config();
 
-        println!("Building input stream");
+        println!("Building loopback stream");
         let stream = device
-            .build_input_stream(
+            .build_loopback_stream(
                 config,
                 move |data: &[f32], _: &CallbackInfo| {
                     // react to stream events and read or write stream data here.
