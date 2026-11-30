@@ -58,7 +58,9 @@ const PKEY_AUDIOENDPOINT_JACKSUBTYPE: PROPERTYKEY = PROPERTYKEY {
     pid: 8,
 };
 
-const DEFAULT_FLAGS: u32 = Audio::AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
+const DEFAULT_FLAGS: u32 = Audio::AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+    | Audio::AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
+    | Audio::AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM;
 
 /// Wrapper because of that stupid decision to remove `Send` and `Sync` from raw pointers.
 #[derive(Clone)]
@@ -239,7 +241,7 @@ pub unsafe fn is_format_supported(
     }
 
     // S_OK (hr.0 == 0): format is natively supported, Initialize will accept it without conversion.
-    // S_FALSE (hr.0 == 1): only usable when AUTOCONVERTPCM is set (output).
+    // S_FALSE (hr.0 == 1): usable when AUTOCONVERTPCM is set.
     Ok(hr.0 == 0)
 }
 
@@ -650,12 +652,9 @@ impl Device {
         Ok(lock.take().unwrap().0)
     }
 
-    // There is no way to query the list of all formats that are supported by the
-    // audio processor, so instead we just trial some commonly supported formats.
-    //
-    // Common formats are trialed by first getting the default format (returned via
-    // `GetMixFormat`) and then mutating that format with common sample rates and
-    // querying them via `IsFormatSupported`.
+    // There is no way to query the list of all formats supported by the audio processor.
+    // Shared-mode AUTOCONVERTPCM lets the audio engine convert common client formats to the
+    // mix format, so use the mix channel count and common sample rates instead.
     //
     // When calling `IsFormatSupported` with the shared-mode audio engine, only the default
     // number of channels seems to be supported. Any, more or less returns an invalid
@@ -701,18 +700,11 @@ impl Device {
                 }
             };
 
-            // Output streams use AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM so Initialize accepts any
-            // format regardless of what IsFormatSupported returns. Capture streams do not;
-            // only native formats will work.
-            let is_output = self.data_flow() == Audio::eRender;
-
-            // For output, restrict to rates the MF Resampler can handle; for capture, probe all.
+            // All streams use AUTOCONVERTPCM, so restrict converted rates to those supported by the MFT Resampler:
             let mut sample_rates: Vec<SampleRate> = COMMON_SAMPLE_RATES
                 .iter()
                 .copied()
-                .filter(|&r| {
-                    !is_output || (OUTPUT_MIN_SAMPLE_RATE..=OUTPUT_MAX_SAMPLE_RATE).contains(&r)
-                })
+                .filter(|&r| (CONVERTED_MIN_SAMPLE_RATE..=CONVERTED_MAX_SAMPLE_RATE).contains(&r))
                 .collect();
             if !sample_rates.contains(&format.sample_rate) {
                 sample_rates.push(format.sample_rate);
@@ -748,7 +740,7 @@ impl Device {
                 };
 
                 for sample_format in WAVEFORMATEXTENSIBLE_SAMPLE_FORMATS {
-                    if let Some(waveformat) = config_to_waveformatextensible(
+                    if config_to_waveformatextensible(
                         StreamConfig {
                             channels: format.channels,
                             sample_rate,
@@ -756,22 +748,16 @@ impl Device {
                         },
                         sample_format,
                         None,
-                    ) {
-                        let usable = is_output
-                            || is_format_supported(
-                                client,
-                                &waveformat.Format as *const Audio::WAVEFORMATEX,
-                                Audio::AUDCLNT_SHAREMODE_SHARED,
-                            )?;
-                        if usable {
-                            supported_formats.push(SupportedStreamConfigRange {
-                                channels: format.channels,
-                                min_sample_rate: sample_rate,
-                                max_sample_rate: sample_rate,
-                                buffer_size,
-                                sample_format,
-                            });
-                        }
+                    )
+                    .is_some()
+                    {
+                        supported_formats.push(SupportedStreamConfigRange {
+                            channels: format.channels,
+                            min_sample_rate: sample_rate,
+                            max_sample_rate: sample_rate,
+                            buffer_size,
+                            sample_format,
+                        });
                     }
                 }
             }
@@ -1048,9 +1034,7 @@ impl Device {
                 audio_client
                     .Initialize(
                         Audio::AUDCLNT_SHAREMODE_SHARED,
-                        DEFAULT_FLAGS
-                            | Audio::AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
-                            | Audio::AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+                        DEFAULT_FLAGS,
                         buffer_duration,
                         0,
                         &format_attempt.Format,
@@ -1408,8 +1392,8 @@ impl From<Audio::EDataFlow> for DeviceDirection {
 }
 
 // Sample rate range supported by the Media Foundation Resampler MFT used by AUTOCONVERTPCM.
-const OUTPUT_MIN_SAMPLE_RATE: SampleRate = 8_000;
-const OUTPUT_MAX_SAMPLE_RATE: SampleRate = 384_000;
+const CONVERTED_MIN_SAMPLE_RATE: SampleRate = 8_000;
+const CONVERTED_MAX_SAMPLE_RATE: SampleRate = 384_000;
 
 // Formats encodable as WAVEFORMATEXTENSIBLE. U8/I16 map to WAVE_FORMAT_PCM; the rest use
 // WAVE_FORMAT_EXTENSIBLE. Unsigned formats wider than 8 bits are omitted: KSDATAFORMAT_SUBTYPE_PCM
