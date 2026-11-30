@@ -6,10 +6,6 @@ use std::io::Error as IoError;
 
 use windows::Win32::Media::Audio;
 
-#[expect(
-    unused_imports,
-    reason = "re-exported for public API via platform module"
-)]
 pub use self::device::{Device, Devices, default_input_device, default_output_device};
 #[expect(
     unused_imports,
