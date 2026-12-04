@@ -4,10 +4,15 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 
 ## Breaking Changes Checklist
 
+**Behavioral breaks:**
+- [ ] If you relied on `build_input_stream`/`build_input_stream_raw` transparently opening loopback, migrate to the loopback API.
+
+**Compile errors:**
 - [ ] If you implement a custom host, ensure your `Device` and `Stream` types are `Send + Sync`.
 - [ ] Remove any calls to the deprecated `assert_stream_send!` and `assert_stream_sync!` macros.
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
+- [ ] If you implement a custom host, add a `SupportedLoopbackConfigs` type.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
 - [ ] Remove `ErrorKind::Xrun` match arms; read `CallbackInfo::xrun()` instead.
@@ -138,6 +143,25 @@ let host = cpal::default_host();
 **Why:** `NullHost` was a relic that only existed to keep unsupported targets compiling. If a no-op host is genuinely needed, a `CustomHost` can be implemented and used instead. `default_host()` is now removed on unsupported targets, so that code depending on cpal still builds there as long as it never calls `default_host()` (e.g., because it explicitly uses a `CustomHost`).
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+
+## 7. `SupportedLoopbackConfigs` type added.
+
+**What changed:** A loopback-specfic API was added, including a new required type on `DeviceTrait`
+
+**Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
+
+**Why:** Loopback streams could become inaccessible on devices which supported input aswell as output. This explicitely makes it clear what happens, and always makes it accesible.
+
+[`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+
+
+## 7. Loopback specific API added.
+
+**What changed:** A loopback-specfic API was added, allowing streams to be explicitely opened as loopback.
+
+**Why:** This fixed an issue where it would be impossible to open a device which supports input and output as loopback, and also made the intention clearer.
+
+[`build_loopback_stream`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#method.build_loopback_stream
 ---
 
 # Upgrading from v0.17 to v0.18

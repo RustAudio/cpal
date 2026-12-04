@@ -24,7 +24,7 @@ use crate::{
     DeviceDescriptionBuilder, DeviceDirection, DeviceId, DuplexCallbackInfo, DuplexStreamConfig,
     Error, ErrorKind, SampleFormat, SampleRate, StreamConfig, SupportedBufferSize,
     SupportedStreamConfig, SupportedStreamConfigRange,
-    iter::{SupportedInputConfigs, SupportedOutputConfigs},
+    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
     traits::DeviceTrait,
 };
 
@@ -39,6 +39,7 @@ pub struct Device {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

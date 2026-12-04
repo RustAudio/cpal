@@ -102,6 +102,11 @@ macro_rules! impl_platform_host {
         #[derive(Clone)]
         pub struct SupportedOutputConfigs(SupportedOutputConfigsInner);
 
+        /// The `SupportedLoopbackConfigs` iterator associated with the platform's dynamically
+        /// dispatched [`Host`] type.
+        #[derive(Clone)]
+        pub struct SupportedLoopbackConfigs(SupportedLoopbackConfigsInner);
+
         /// Unique identifier for available hosts on the platform.
         ///
         /// Only the hosts supported by the current platform are available as enum variants.
@@ -206,6 +211,14 @@ macro_rules! impl_platform_host {
             $(
                 $(#[cfg($feat)])?
                 $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedOutputConfigs),
+            )*
+        }
+
+        #[derive(Clone)]
+        enum SupportedLoopbackConfigsInner {
+            $(
+                $(#[cfg($feat)])?
+                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedLoopbackConfigs),
             )*
         }
 
@@ -379,9 +392,32 @@ macro_rules! impl_platform_host {
             }
         }
 
+        impl Iterator for SupportedLoopbackConfigs {
+            type Item = crate::SupportedStreamConfigRange;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        SupportedLoopbackConfigsInner::$HostVariant(ref mut s) => s.next(),
+                    )*
+                }
+            }
+
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        SupportedLoopbackConfigsInner::$HostVariant(ref d) => d.size_hint(),
+                    )*
+                }
+            }
+        }
+
         impl crate::traits::DeviceTrait for Device {
             type SupportedInputConfigs = SupportedInputConfigs;
             type SupportedOutputConfigs = SupportedOutputConfigs;
+            type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
             type Stream = Stream;
 
             fn description(&self) -> Result<crate::DeviceDescription, crate::Error> {
@@ -420,6 +456,15 @@ macro_rules! impl_platform_host {
                 }
             }
 
+            fn supports_loopback(&self) -> bool {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d.supports_loopback(),
+                    )*
+                }
+            }
+
             fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, crate::Error> {
                 match self.0 {
                     $(
@@ -446,6 +491,19 @@ macro_rules! impl_platform_host {
                 }
             }
 
+            fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => {
+                            d.supported_loopback_configs()
+                                .map(SupportedLoopbackConfigsInner::$HostVariant)
+                                .map(SupportedLoopbackConfigs)
+                        }
+                    )*
+                }
+            }
+
             fn default_input_config(&self) -> Result<crate::SupportedStreamConfig, crate::Error> {
                 match self.0 {
                     $(
@@ -460,6 +518,15 @@ macro_rules! impl_platform_host {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => d.default_output_config(),
+                    )*
+                }
+            }
+
+            fn default_loopback_config(&self) -> Result<crate::SupportedStreamConfig, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d.default_loopback_config(),
                     )*
                 }
             }
@@ -510,6 +577,35 @@ macro_rules! impl_platform_host {
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => d
                             .build_output_stream_raw(
+                                config,
+                                sample_format,
+                                data_callback,
+                                error_callback,
+                                timeout,
+                            )
+                            .map(StreamInner::$HostVariant)
+                            .map(Stream::from),
+                    )*
+                }
+            }
+
+            fn build_loopback_stream_raw<D, E>(
+                &self,
+                config: crate::StreamConfig,
+                sample_format: crate::SampleFormat,
+                data_callback: D,
+                error_callback: E,
+                timeout: Option<std::time::Duration>,
+            ) -> Result<Self::Stream, crate::Error>
+            where
+                D: FnMut(&crate::Data, &crate::CallbackInfo) + Send + 'static,
+                E: FnMut(crate::Error) + Send + 'static,
+            {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d
+                            .build_loopback_stream_raw(
                                 config,
                                 sample_format,
                                 data_callback,

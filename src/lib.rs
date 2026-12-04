@@ -515,6 +515,12 @@ pub(crate) mod iter {
     /// This is the iterator type returned by all backend implementations of
     /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_output_configs).
     pub type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
+
+    /// Iterator type for supported loopback stream configurations.
+    ///
+    /// This is the iterator type returned by all backend implementations of
+    /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_loopback_configs)
+    pub type SupportedLoopbackConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 }
 
 /// Describes a single supported stream configuration, retrieved via either a

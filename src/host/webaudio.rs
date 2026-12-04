@@ -129,7 +129,7 @@ impl Drop for CaptureHandles {
 
 use crate::host::{is_get_user_media_available, request_microphone, stop_tracks};
 
-pub use crate::iter::{SupportedInputConfigs, SupportedOutputConfigs};
+pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
 
 // https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createbuffer
 const MIN_CHANNELS: ChannelCount = 1;
@@ -248,6 +248,7 @@ impl Device {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

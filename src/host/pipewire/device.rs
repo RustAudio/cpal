@@ -42,7 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::{SupportedInputConfigs, SupportedOutputConfigs},
+    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
     traits::DeviceTrait,
 };
 
@@ -215,6 +215,7 @@ impl DeviceTrait for Device {
     type Stream = Stream;
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
 
     fn id(&self) -> Result<DeviceId, Error> {
         Ok(DeviceId::new(HostId::PipeWire, &self.node_name))

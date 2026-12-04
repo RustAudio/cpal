@@ -11,7 +11,9 @@ use std::{
 };
 
 pub use self::{
-    device::{Device, Devices, SupportedInputConfigs, SupportedOutputConfigs},
+    device::{
+        Device, Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+    },
     stream::Stream,
 };
 use crate::{
@@ -74,6 +76,7 @@ impl HostTrait for Host {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
