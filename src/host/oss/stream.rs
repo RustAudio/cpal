@@ -628,8 +628,9 @@ pub(super) fn duplex_loop<D, E>(
     // Prime the playback ring with one period of silence. Otherwise the first
     // read + callback delays the first write and the device underruns immediately.
     fill_equilibrium(&mut out_buf, sample_format);
-    // for _ in 0..fragstotal
-    for _ in 0..4 {
+    // FreeBSD buffers will always be atleast 2 fragments deep, and this ensures the buffer is ready before the first callback,
+    // so the driver doesn't immediately underrun
+    for _ in 0..2 {
         let mut primed = 0;
         while primed < out_buf.len() {
             if ctl.is_dropping() {
