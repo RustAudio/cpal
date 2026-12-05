@@ -12,7 +12,7 @@ use crate::{
     SupportedStreamConfigRange, host::com,
 };
 
-/// A ASIO Device
+/// An ASIO Device
 #[derive(Clone)]
 pub struct Device {
     name: String,
