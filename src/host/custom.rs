@@ -9,6 +9,7 @@ use std::fmt;
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceId, Error, ErrorKind, FrameCount, SampleFormat,
     StreamConfig, StreamInstant, SupportedStreamConfig, SupportedStreamConfigRange,
+    iter::SupportedDuplexConfigs,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -424,6 +425,7 @@ impl DeviceTrait for Device {
     type SupportedOutputConfigs = SupportedConfigs;
 
     type SupportedLoopbackConfigs = SupportedConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
 
     type Stream = Stream;
 
