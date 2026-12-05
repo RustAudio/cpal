@@ -65,6 +65,7 @@ impl DeviceTrait for MyDevice {
     type SupportedInputConfigs = std::iter::Empty<SupportedStreamConfigRange>;
     type SupportedOutputConfigs = std::iter::Once<SupportedStreamConfigRange>;
     type SupportedLoopbackConfigs = std::iter::Empty<SupportedStreamConfigRange>;
+    type SupportedDuplexConfigs = std::iter::Empty<SupportedStreamConfigRange>;
     type Stream = MyStream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
