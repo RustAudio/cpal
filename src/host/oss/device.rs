@@ -16,7 +16,7 @@ use crate::{
     SupportedStreamConfig,
     duplex::validate_duplex_config,
     host::oss::stream,
-    iter::{SupportedInputConfigs, SupportedOutputConfigs},
+    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
     traits::DeviceTrait,
     validate_stream_config,
 };
@@ -85,6 +85,7 @@ fn get_device_name(path: &str) -> Result<String, Error> {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
     type Stream = super::Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
