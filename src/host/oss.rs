@@ -27,6 +27,9 @@ mod realtime;
 /// Kernel routes this node to the default unit (`hw.snd.default_unit`).
 const DEFAULT_DSP_PATH: &str = "/dev/dsp";
 
+/// Kernel routes this node to the default mixer unit.
+const DEFAULT_MIXER_PATH: &str = "/dev/mixer";
+
 /// Present whenever `sound(4)` is loaded, even if there are no sound cards present
 const SNDSTAT_PATH: &str = "/dev/sndstat";
 

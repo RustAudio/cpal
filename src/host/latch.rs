@@ -48,7 +48,6 @@ impl Latch {
         target_os = "windows",
         target_os = "linux",
         target_os = "dragonfly",
-        target_os = "freebsd",
         target_os = "netbsd",
     ))]
     pub(crate) fn add_thread(&mut self, thread: Thread) {
@@ -86,7 +85,6 @@ impl LatchWaiter {
         target_os = "windows",
         target_os = "linux",
         target_os = "dragonfly",
-        target_os = "freebsd",
         target_os = "netbsd",
     ))]
     pub(crate) fn wait(&self) -> bool {

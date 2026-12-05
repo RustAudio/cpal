@@ -89,7 +89,6 @@ pub(crate) mod custom;
     target_os = "windows",
     target_os = "linux",
     target_os = "dragonfly",
-    target_os = "freebsd",
     target_os = "netbsd",
     all(
         feature = "jack",

@@ -82,6 +82,7 @@ const OSSV4: u8 = b'X'; // group for newer requests like (some) SNDCTL_*
 
 // command numbers within the group
 const CMD_RESET: u8 = 0;
+const CMD_SYSINFO: u8 = 1;
 const CMD_SPEED: u8 = 2;
 const CMD_SETFMT: u8 = 5;
 const CMD_CHANNELS: u8 = 6;
@@ -117,6 +118,7 @@ pub const SNDCTL_DSP_GETISPACE: c_ulong = ior::<AudioBufInfo>(DSP, CMD_GETISPACE
 pub const SNDCTL_DSP_RESET: c_ulong = io(DSP, CMD_RESET);
 
 pub const SNDCTL_AUDIOINFO: c_ulong = iowr::<OssAudioInfo>(OSSV4, CMD_AUDIOINFO);
+pub const SNDCTL_SYSINFO: c_ulong = ior::<OssSysInfo>(OSSV4, CMD_SYSINFO);
 
 // Capability Flags
 pub const PCM_ENABLE_INPUT: c_int = 1 << 0;
@@ -213,4 +215,24 @@ fn c_array_to_string<const N: usize>(arr: &[c_char; N]) -> Option<String> {
     std::ffi::CStr::from_bytes_until_nul(bytes)
         .ok()
         .map(|c| c.to_string_lossy().into_owned())
+}
+
+#[repr(C)]
+pub(super) struct OssSysInfo {
+    pub _product: [u8; 32],
+    pub _version: [u8; 32],
+    pub _versionnum: i32,
+    pub _options: [u8; 128],
+    pub numaudios: i32,
+    pub _openedaudio: [i32; 8],
+    pub _numsynths: i32,
+    pub _nummidis: i32,
+    pub _numtimers: i32,
+    pub _nummixers: i32,
+    pub _openedmidi: [i32; 8],
+    pub _numcards: i32,
+    pub _numaudioengines: i32,
+    pub _license: [u8; 16],
+    pub _revision_info: [u8; 256],
+    pub _filler: [i32; 172],
 }
