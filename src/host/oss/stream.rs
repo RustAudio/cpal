@@ -19,15 +19,15 @@ use std::{
     os::fd::AsRawFd,
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{
-    BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
-    FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
+    BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error,
+    ErrorKind, FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
     traits::StreamTrait,
 };
@@ -45,44 +45,111 @@ use libc::c_int;
 pub struct Stream {
     pub(super) control: Arc<Control>,
     pub(super) worker: Option<JoinHandle<()>>,
+    pub(super) direction: Mode,
 }
 
 unsafe impl Send for Stream {}
 unsafe impl Sync for Stream {}
 
 impl StreamTrait for Stream {
+    /// starts (or resumes) the stream.
+    ///
+    /// the stream starts paused, starting is non-blocking, and just enables the worker to call the user's
+    /// callbacks, and enables the OSS triggers (assuming the device supports `SNDCTL_DSP_SETTRIGGER`).
+    /// 
+    /// infallible
     fn start(&self) -> Result<(), Error> {
-        *self.control.paused.lock().unwrap() = false;
-        self.control.cv.notify_all();
+        self.control.start();
+        let mask = match self.direction {
+            Mode::Read => syscall::PCM_ENABLE_INPUT,
+            Mode::Write => syscall::PCM_ENABLE_OUTPUT,
+            Mode::ReadWrite => syscall::PCM_ENABLE_INPUT | syscall::PCM_ENABLE_OUTPUT,
+        };
+        let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, mask);
         Ok(())
     }
 
+    /// pauses the stream *without* waiting for any buffered audio to play.
+    ///
+    /// the worker stops calling any more user callbacks, and pauses via `SNDCTL_DSP_SETTRIGGER`.
+    /// 
+    /// the stream can be started again
     fn pause(&self) -> Result<(), Error> {
-        *self.control.paused.lock().unwrap() = true;
-        self.control.cv.notify_all();
+        self.control.pause();
+        let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
         Ok(())
     }
 
+    /// stops the stream, optionally draining any buffered audio before stopping.
+    ///
+    /// input: capture stops immediately, ignoring `timeout`.
+    /// output+Some(timeout): uses `SNDCTL_DSP_GETODELAY` to wait for any buffered audio to drain, bounded by `timeout`.
+    /// output+None: waits indefinitely for buffered audio to drain.
+    /// output+Some(Duration::ZERO): discards any buffered audio and returns immediately.
+    ///
+    /// the stream can be started again
+    /// 
+    /// infallible
     fn stop(&self, timeout: Option<Duration>) -> Result<(), Error> {
-        {
-            // hold the mutex across both store and notify
-            let _p = self.control.paused.lock().unwrap();
-            self.control.stop.store(true, Ordering::Release);
-            self.control.cv.notify_all();
+        let state = self.control.stop();
+        if state == StreamState::Stopped {
+            return Ok(());
         }
-        Ok(()) // join happens in Drop; poll timeout bounds it to <= 50 ms
+
+        match self.direction {
+            Mode::Read => {
+                let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
+                let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
+                Ok(())
+            }
+            Mode::Write | Mode::ReadWrite => {
+                if state == StreamState::Paused {
+                    let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
+                    return Ok(());
+                }
+                if timeout == Some(Duration::ZERO) {
+                    let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
+                    return Ok(());
+                }
+
+                let deadline = timeout.map(|d| Instant::now().checked_add(d)).flatten();
+                loop {
+                    let result =
+                        syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_GETODELAY, 0);
+                    let delay = result.map(|v| v.max(0)).unwrap_or(0);
+                    if delay == 0 {
+                        break;
+                    }
+                    if let Some(deadline) = deadline {
+                        if Instant::now() >= deadline {
+                            let _ = syscall::ioctl_void_fd(
+                                self.control.fd(),
+                                syscall::SNDCTL_DSP_RESET,
+                            );
+                            break;
+                        }
+                        let remaining = deadline.saturating_duration_since(Instant::now());
+                        std::thread::sleep(remaining.min(Duration::from_millis(5)));
+                    } else {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
+                Ok(())
+            }
+        }
     }
 
     fn buffer_size(&self) -> Result<FrameCount, Error> {
         Ok(self.control.buffer_size_frames.load(Ordering::Relaxed))
     }
 
-    // Returns the current time using the same clock
-    // as the stream.
-    //
-    // The clock in question is `CLOCK_MONOTONIC`.
-    //
-    // Infalliable
+    /// Returns the current time using the same clock
+    /// as the stream.
+    ///
+    /// The clock in question is `CLOCK_MONOTONIC`.
+    ///
+    /// Infalliable
     fn now(&self) -> StreamInstant {
         clock::now()
     }
@@ -90,20 +157,19 @@ impl StreamTrait for Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        {
-            let _p = self.control.paused.lock().unwrap();
-            self.control.stop.store(true, Ordering::Release);
-            self.control.cv.notify_all();
-        }
+        self.control.drop_stream();
+        let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
+        let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
         if let Some(h) = self.worker.take() {
-            let _ = h.join(); // returns within ~50 ms (poll timeout)
+            let _ = h.join();
         }
     }
 }
 
 pub(super) struct Control {
-    stop: AtomicBool,
-    paused: Mutex<bool>,
+    state: Mutex<StreamState>,
+    dropping: AtomicBool,
+    fd: AtomicI32,
     cv: Condvar,
     buffer_size_frames: AtomicU32,
 }
@@ -111,13 +177,83 @@ pub(super) struct Control {
 impl Control {
     pub fn new(buffer_size_frames: u32) -> Self {
         Self {
-            // explicitely set default values (for some)
-            stop: AtomicBool::new(false),
-            paused: Mutex::new(true), // Start the stream paused so that the user must first call `stream.start()`
+            state: Mutex::new(StreamState::Paused),
+            dropping: AtomicBool::new(false),
+            fd: AtomicI32::new(-1),
             cv: Condvar::new(),
             buffer_size_frames: AtomicU32::new(buffer_size_frames),
         }
     }
+
+    fn start(&self) {
+        let mut state = self.state.lock().unwrap();
+        *state = StreamState::Running;
+        self.cv.notify_all();
+    }
+
+    fn pause(&self) {
+        let mut state = self.state.lock().unwrap();
+        *state = StreamState::Paused;
+        self.cv.notify_all();
+    }
+
+    fn stop(&self) -> StreamState {
+        let mut state = self.state.lock().unwrap();
+        let previous = *state;
+        *state = StreamState::Stopped;
+        self.cv.notify_all();
+        previous
+    }
+
+    fn drop_stream(&self) {
+        self.dropping.store(true, Ordering::Release);
+        let mut state = self.state.lock().unwrap();
+        *state = StreamState::Stopped;
+        self.cv.notify_all();
+    }
+
+    fn run_callback(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        if *state == StreamState::Running {
+            true
+        } else {
+            false
+        }
+    }
+
+    fn wait_for_start(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        while *state == StreamState::Paused || *state == StreamState::Stopped {
+            if self.dropping.load(Ordering::Acquire) {
+                return false;
+            }
+            state = self.cv.wait(state).unwrap();
+        }
+        !self.dropping.load(Ordering::Acquire)
+    }
+
+    fn is_running(&self) -> bool {
+        *self.state.lock().unwrap() == StreamState::Running
+    }
+
+    fn is_dropping(&self) -> bool {
+        self.dropping.load(Ordering::Acquire)
+    }
+
+    pub(super) fn set_fd(&self, fd: libc::c_int) {
+        self.fd.store(fd, Ordering::Release);
+    }
+
+    fn fd(&self) -> libc::c_int {
+        self.fd.load(Ordering::Acquire)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StreamState {
+    Running,
+    Paused,
+    Stopped,
 }
 
 /// The loop for reading input data
@@ -150,18 +286,7 @@ pub(super) fn input_loop<D, E>(
     let mut last_seen: i32 = -1;
 
     loop {
-        if ctl.stop.load(Ordering::Acquire) {
-            break;
-        }
-
-        // Park the thread if the stream is currently paused (re-checking stop when woken)
-        {
-            let mut p = ctl.paused.lock().unwrap();
-            while *p && !ctl.stop.load(Ordering::Acquire) {
-                p = ctl.cv.wait(p).unwrap();
-            }
-        }
-        if ctl.stop.load(Ordering::Acquire) {
+        if !ctl.wait_for_start() {
             break;
         }
 
@@ -183,6 +308,7 @@ pub(super) fn input_loop<D, E>(
                     fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Read) {
                         Ok(new_fd) => {
                             // old fd gets dropped here closing it
+                            ctl.set_fd(new_fd.as_raw_fd());
                             error_callback(Error::new(ErrorKind::DeviceChanged));
                             // [RESEARCH] is it okay per cpal's promises and current hosts to
                             // emit device changed then stream invalidated? or should I only return
@@ -278,7 +404,12 @@ pub(super) fn input_loop<D, E>(
                         overruns > 0,
                     );
 
-                    data_callback(&data, &info);
+                    if ctl.run_callback() {
+                        data_callback(&data, &info);
+                    } else {
+                        filled = 0;
+                        continue;
+                    }
                 }
             }
             Err(e) => {
@@ -326,18 +457,7 @@ pub(super) fn output_loop<D, E>(
     let mut last_seen: i32 = -1;
 
     loop {
-        if ctl.stop.load(Ordering::Acquire) {
-            break;
-        }
-
-        // Park the thread if the stream is currently paused (re-checking stop when woken)
-        {
-            let mut p = ctl.paused.lock().unwrap();
-            while *p && !ctl.stop.load(Ordering::Acquire) {
-                p = ctl.cv.wait(p).unwrap();
-            }
-        }
-        if ctl.stop.load(Ordering::Acquire) {
+        if !ctl.wait_for_start() {
             break;
         }
 
@@ -360,6 +480,7 @@ pub(super) fn output_loop<D, E>(
                     fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Write) {
                         Ok(new_fd) => {
                             // old fd gets dropped here closing it
+                            ctl.set_fd(new_fd.as_raw_fd());
                             error_callback(Error::new(ErrorKind::DeviceChanged));
                             // [RESEARCH] is it okay per cpal's promises and current hosts to
                             // emit device changed then stream invalidated? or should I only return
@@ -417,7 +538,11 @@ pub(super) fn output_loop<D, E>(
                 },
                 underruns > 0,
             );
-            data_callback(&mut data, &info);
+            if ctl.run_callback() {
+                data_callback(&mut data, &info);
+            } else {
+                continue;
+            }
         }
 
         // wait untill the device can accept data
@@ -507,7 +632,7 @@ pub(super) fn duplex_loop<D, E>(
     for _ in 0..4 {
         let mut primed = 0;
         while primed < out_buf.len() {
-            if ctl.stop.load(Ordering::Acquire) {
+            if ctl.is_dropping() {
                 return;
             }
 
@@ -554,23 +679,13 @@ pub(super) fn duplex_loop<D, E>(
     }
 
     loop {
-        if ctl.stop.load(Ordering::Acquire) {
-            break;
-        }
-
-        {
-            let mut p = ctl.paused.lock().unwrap();
-            while *p && !ctl.stop.load(Ordering::Acquire) {
-                p = ctl.cv.wait(p).unwrap();
-            }
-        }
-        if ctl.stop.load(Ordering::Acquire) {
+        if !ctl.wait_for_start() {
             break;
         }
 
         // Accumulate a full input period
         while in_filled < in_buf.len() {
-            if ctl.stop.load(Ordering::Acquire) {
+            if ctl.is_dropping() || !ctl.is_running() {
                 return;
             }
 
@@ -657,14 +772,19 @@ pub(super) fn duplex_loop<D, E>(
             ),
         );
 
-        data_callback(&in_data, &mut out_data, &info);
+        if ctl.run_callback() {
+            data_callback(&in_data, &mut out_data, &info);
+        } else {
+            in_filled = 0;
+            continue;
+        }
 
         in_filled = 0;
 
         // fully drain the output period
         let mut written = 0;
         while written < out_buf.len() {
-            if ctl.stop.load(Ordering::Acquire) {
+            if ctl.is_dropping() {
                 return;
             }
 

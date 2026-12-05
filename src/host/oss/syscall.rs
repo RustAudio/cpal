@@ -61,13 +61,28 @@ pub(super) fn ioctl_ptr<T>(f: &File, req: c_ulong, arg: &mut T) -> std::io::Resu
     }
 }
 
+pub(super) fn ioctl_int_fd(fd: c_int, req: c_ulong, val: c_int) -> std::io::Result<c_int> {
+    let mut v = val;
+    match unsafe { libc::ioctl(fd, req, &mut v) } {
+        -1 => Err(std::io::Error::last_os_error()),
+        _ => Ok(v),
+    }
+}
+
+pub(super) fn ioctl_void_fd(fd: c_int, req: c_ulong) -> std::io::Result<()> {
+    match unsafe { libc::ioctl(fd, req) } {
+        -1 => Err(std::io::Error::last_os_error()),
+        _ => Ok(()),
+    }
+}
+
 // OSS DSP ioctls
 const DSP: u8 = b'P'; // group for all SNDCTL_DSP_* requests
 const OSSV4: u8 = b'X'; // group for newer requests like (some) SNDCTL_*
 
 // command numbers within the group
+const CMD_RESET: u8 = 0;
 const CMD_SPEED: u8 = 2;
-const CMD_GETBLKSIZE: u8 = 4; // ! obselete
 const CMD_SETFMT: u8 = 5;
 const CMD_CHANNELS: u8 = 6;
 const CMD_AUDIOINFO: u8 = 7;
@@ -96,18 +111,17 @@ pub const SNDCTL_DSP_GETFMTS: c_ulong = ior::<c_int>(DSP, CMD_GETFMTS);
 pub const SNDCTL_DSP_GETCAPS: c_ulong = ior::<c_int>(DSP, CMD_GETCAPS);
 pub const SNDCTL_DSP_GETODELAY: c_ulong = ior::<c_int>(DSP, CMD_GETODELAY);
 pub const SNDCTL_DSP_GETERROR: c_ulong = ior::<AudioErrInfo>(DSP, CMD_GETERROR);
-pub const SNDCTL_DSP_GETTRIGGER: c_ulong = ior::<c_int>(DSP, CMD_TRIGGER);
 pub const SNDCTL_DSP_SETTRIGGER: c_ulong = iow::<c_int>(DSP, CMD_TRIGGER);
 pub const SNDCTL_DSP_GETOSPACE: c_ulong = ior::<AudioBufInfo>(DSP, CMD_GETOSPACE);
 pub const SNDCTL_DSP_GETISPACE: c_ulong = ior::<AudioBufInfo>(DSP, CMD_GETISPACE);
+pub const SNDCTL_DSP_RESET: c_ulong = io(DSP, CMD_RESET);
 
 pub const SNDCTL_AUDIOINFO: c_ulong = iowr::<OssAudioInfo>(OSSV4, CMD_AUDIOINFO);
 
 // Capability Flags
+pub const PCM_ENABLE_INPUT: c_int = 1 << 0;
+pub const PCM_ENABLE_OUTPUT: c_int = 1 << 1;
 pub const PCM_CAP_DUPLEX: c_int = 1 << 8;
-pub const PCM_CAP_TRIGGER: c_int = 1 << 12;
-pub const PCM_CAP_INPUT: c_int = 1 << 16;
-pub const PCM_CAP_OUTPUT: c_int = 1 << 17;
 
 /// FFI Mirror of OSS' `audio_buf_info`
 #[repr(C)]
