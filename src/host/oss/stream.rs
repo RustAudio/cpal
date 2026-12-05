@@ -26,8 +26,8 @@ use std::{
 };
 
 use crate::{
-    BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error,
-    ErrorKind, FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
+    BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
+    FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
     traits::StreamTrait,
 };
@@ -56,27 +56,25 @@ impl StreamTrait for Stream {
     ///
     /// the stream starts paused, starting is non-blocking, and just enables the worker to call the user's
     /// callbacks, and enables the OSS triggers (assuming the device supports `SNDCTL_DSP_SETTRIGGER`).
-    /// 
+    ///
     /// infallible
     fn start(&self) -> Result<(), Error> {
-        self.control.start();
         let mask = match self.direction {
             Mode::Read => syscall::PCM_ENABLE_INPUT,
             Mode::Write => syscall::PCM_ENABLE_OUTPUT,
             Mode::ReadWrite => syscall::PCM_ENABLE_INPUT | syscall::PCM_ENABLE_OUTPUT,
         };
-        let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, mask);
+        self.control.start(mask);
         Ok(())
     }
 
     /// pauses the stream *without* waiting for any buffered audio to play.
     ///
     /// the worker stops calling any more user callbacks, and pauses via `SNDCTL_DSP_SETTRIGGER`.
-    /// 
+    ///
     /// the stream can be started again
     fn pause(&self) -> Result<(), Error> {
         self.control.pause();
-        let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
         Ok(())
     }
 
@@ -88,7 +86,7 @@ impl StreamTrait for Stream {
     /// output+Some(Duration::ZERO): discards any buffered audio and returns immediately.
     ///
     /// the stream can be started again
-    /// 
+    ///
     /// infallible
     fn stop(&self, timeout: Option<Duration>) -> Result<(), Error> {
         let state = self.control.stop();
@@ -185,15 +183,25 @@ impl Control {
         }
     }
 
-    fn start(&self) {
+    fn start(&self, trigger_mask: libc::c_int) {
         let mut state = self.state.lock().unwrap();
         *state = StreamState::Running;
+        let _ = syscall::ioctl_int_fd(
+            self.fd.load(Ordering::Acquire),
+            syscall::SNDCTL_DSP_SETTRIGGER,
+            trigger_mask,
+        );
         self.cv.notify_all();
     }
 
     fn pause(&self) {
         let mut state = self.state.lock().unwrap();
         *state = StreamState::Paused;
+        let _ = syscall::ioctl_int_fd(
+            self.fd.load(Ordering::Acquire),
+            syscall::SNDCTL_DSP_SETTRIGGER,
+            0,
+        );
         self.cv.notify_all();
     }
 
@@ -244,6 +252,19 @@ impl Control {
         self.fd.store(fd, Ordering::Release);
     }
 
+    fn replace_fd(&self, fd: libc::c_int, direction: Mode) {
+        let state = self.state.lock().unwrap();
+        self.fd.store(fd, Ordering::Release);
+        if *state == StreamState::Running {
+            let trigger_mask = match direction {
+                Mode::Read => syscall::PCM_ENABLE_INPUT,
+                Mode::Write => syscall::PCM_ENABLE_OUTPUT,
+                Mode::ReadWrite => syscall::PCM_ENABLE_INPUT | syscall::PCM_ENABLE_OUTPUT,
+            };
+            let _ = syscall::ioctl_int_fd(fd, syscall::SNDCTL_DSP_SETTRIGGER, trigger_mask);
+        }
+    }
+
     fn fd(&self) -> libc::c_int {
         self.fd.load(Ordering::Acquire)
     }
@@ -265,7 +286,7 @@ pub(super) fn input_loop<D, E>(
     mut error_callback: E,
     sample_format: SampleFormat,
     config: StreamConfig,
-    dynamic: bool,
+    initial_default_unit: Option<i32>,
 ) where
     D: FnMut(&Data, &CallbackInfo) + Send + 'static,
     E: FnMut(Error) + Send + 'static,
@@ -283,68 +304,50 @@ pub(super) fn input_loop<D, E>(
     let bytes_per_sec =
         config.sample_rate as u64 * config.channels as u64 * sample_format.sample_size() as u64;
 
-    let mut last_seen: i32 = -1;
+    let mut last_seen = initial_default_unit.unwrap_or(-1);
 
     loop {
         if !ctl.wait_for_start() {
             break;
         }
 
-        if dynamic {
-            let current = DEFAULT_UNIT.load(Ordering::Relaxed);
-            // [NOTE] there is a theoretical desync if the default output is changed a microsecond after stream creation,
-            // possible but unlikely, and it's fixed at the next default output change.
+        if initial_default_unit.is_some() {
+            let current = DEFAULT_UNIT.load(Ordering::Acquire);
+            if current != -1 && last_seen != current {
+                let new_fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Read) {
+                    Ok(new_fd) => new_fd,
+                    Err(e) => {
+                        error_callback(Error::with_message(
+                            ErrorKind::DeviceNotAvailable,
+                            format!("Failed to open the default input device: {e}"),
+                        ));
+                        return;
+                    }
+                };
 
-            // if current is -1, ignore everything as monitor hasnt published a
-            // real baseline yet: so last_seen stays as-is
-            if current != -1 {
-                if last_seen == -1 {
-                    // first real detection acts as a baseline
-                    last_seen = current;
-                } else if last_seen != current {
-                    // default unit changed: reopen /dev/dsp to pick up the new unit.
+                match super::stream::configure(&new_fd, &config, sample_format, true) {
+                    Ok((period_size_bytes, buf_size_frames)) => {
+                        period_bytes = period_size_bytes;
+                        ctl.buffer_size_frames
+                            .store(buf_size_frames, Ordering::Relaxed);
+                        buf = vec![0u8; period_bytes];
+                    }
+                    Err(e) => {
+                        error_callback(Error::with_message(
+                            ErrorKind::StreamInvalidated,
+                            format!(
+                                "Default input device auto-rerouting invalidated the stream: {e}"
+                            ),
+                        ));
+                        return;
+                    }
+                };
 
-                    // should this close the fd manually first before reopening?
-                    fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Read) {
-                        Ok(new_fd) => {
-                            // old fd gets dropped here closing it
-                            ctl.set_fd(new_fd.as_raw_fd());
-                            error_callback(Error::new(ErrorKind::DeviceChanged));
-                            // [RESEARCH] is it okay per cpal's promises and current hosts to
-                            // emit device changed then stream invalidated? or should I only return
-                            // device changed when its completely okay to go?
-                            new_fd
-                        }
-                        Err(e) => {
-                            error_callback(Error::with_message(
-                                ErrorKind::DeviceNotAvailable,
-                                format!("Failed to open the default input device: {e}"),
-                            ));
-                            return;
-                        }
-                    };
-
-                    match super::stream::configure(&fd, &config, sample_format, true) {
-                        Ok((period_size_bytes, buf_size_frames)) => {
-                            period_bytes = period_size_bytes;
-                            ctl.buffer_size_frames
-                                .store(buf_size_frames, Ordering::Relaxed);
-                            buf = vec![0u8; period_bytes];
-                        }
-                        Err(e) => {
-                            error_callback(Error::with_message(
-                                ErrorKind::StreamInvalidated,
-                                format!(
-                                    "Default input device auto-rerouting invalidated the stream: {e}"
-                                ),
-                            ));
-                            return;
-                        }
-                    };
-
-                    filled = 0; // discard partial old-device data
-                    last_seen = current; // only commit after successful reopen
-                }
+                ctl.replace_fd(new_fd.as_raw_fd(), Mode::Read);
+                fd = new_fd;
+                filled = 0;
+                last_seen = current;
+                error_callback(Error::new(ErrorKind::DeviceChanged));
             }
         }
 
@@ -436,7 +439,7 @@ pub(super) fn output_loop<D, E>(
     mut error_callback: E,
     sample_format: SampleFormat,
     config: StreamConfig,
-    dynamic: bool,
+    initial_default_unit: Option<i32>,
 ) where
     D: FnMut(&mut Data, &CallbackInfo) + Send + 'static,
     E: FnMut(Error) + Send + 'static,
@@ -454,69 +457,50 @@ pub(super) fn output_loop<D, E>(
     let bytes_per_sec =
         config.sample_rate as u64 * config.channels as u64 * sample_format.sample_size() as u64;
 
-    let mut last_seen: i32 = -1;
+    let mut last_seen = initial_default_unit.unwrap_or(-1);
 
     loop {
         if !ctl.wait_for_start() {
             break;
         }
 
-        // edited copypasta from input_loop
-        if dynamic {
-            let current = DEFAULT_UNIT.load(Ordering::Relaxed);
-            // [NOTE] there is a theoretical desync if the default output is changed a microsecond after stream creation,
-            // possible but unlikely, and it's fixed at the next default output change.
+        if initial_default_unit.is_some() {
+            let current = DEFAULT_UNIT.load(Ordering::Acquire);
+            if current != -1 && last_seen != current {
+                let new_fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Write) {
+                    Ok(new_fd) => new_fd,
+                    Err(e) => {
+                        error_callback(Error::with_message(
+                            ErrorKind::DeviceNotAvailable,
+                            format!("Failed to open the default output device: {e}"),
+                        ));
+                        return;
+                    }
+                };
 
-            // if current is -1, ignore everything as monitor hasnt published a
-            // real baseline yet: so last_seen stays as-is
-            if current != -1 {
-                if last_seen == -1 {
-                    // first real detection acts as a baseline
-                    last_seen = current;
-                } else if last_seen != current {
-                    // default unit changed: reopen /dev/dsp to pick up the new unit.
+                match super::stream::configure(&new_fd, &config, sample_format, false) {
+                    Ok((period_size_bytes, buf_size_frames)) => {
+                        period_bytes = period_size_bytes;
+                        ctl.buffer_size_frames
+                            .store(buf_size_frames, Ordering::Relaxed);
+                        buf = vec![0u8; period_bytes];
+                    }
+                    Err(e) => {
+                        error_callback(Error::with_message(
+                            ErrorKind::StreamInvalidated,
+                            format!(
+                                "Default output device auto-rerouting invalidated the stream: {e}"
+                            ),
+                        ));
+                        return;
+                    }
+                };
 
-                    // should this close the fd manually first before reopening?
-                    fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Write) {
-                        Ok(new_fd) => {
-                            // old fd gets dropped here closing it
-                            ctl.set_fd(new_fd.as_raw_fd());
-                            error_callback(Error::new(ErrorKind::DeviceChanged));
-                            // [RESEARCH] is it okay per cpal's promises and current hosts to
-                            // emit device changed then stream invalidated? or should I only return
-                            // device changed when its completely okay to go?
-                            new_fd
-                        }
-                        Err(e) => {
-                            error_callback(Error::with_message(
-                                ErrorKind::DeviceNotAvailable,
-                                format!("Failed to open the default output device: {e}"),
-                            ));
-                            return;
-                        }
-                    };
-
-                    match super::stream::configure(&fd, &config, sample_format, true) {
-                        Ok((period_size_bytes, buf_size_frames)) => {
-                            period_bytes = period_size_bytes;
-                            ctl.buffer_size_frames
-                                .store(buf_size_frames, Ordering::Relaxed);
-                            buf = vec![0u8; period_bytes];
-                        }
-                        Err(e) => {
-                            error_callback(Error::with_message(
-                                ErrorKind::StreamInvalidated,
-                                format!(
-                                    "Default output device auto-rerouting invalidated the stream: {e}"
-                                ),
-                            ));
-                            return;
-                        }
-                    };
-
-                    filled = 0; // discard partial old-device data
-                    last_seen = current; // only commit after successful reopen
-                }
+                ctl.replace_fd(new_fd.as_raw_fd(), Mode::Write);
+                fd = new_fd;
+                filled = 0;
+                last_seen = current;
+                error_callback(Error::new(ErrorKind::DeviceChanged));
             }
         }
 

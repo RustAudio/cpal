@@ -28,8 +28,15 @@ use std::{
     mem,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
     ptr,
-    sync::atomic::{AtomicI32, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicI32, Ordering},
+    },
+    thread::JoinHandle,
+    time::Duration,
 };
+
+use crate::{Error, ErrorKind};
 
 // It's possible that DEVD isn't running, or the process is ran from inside a Jail
 //
@@ -37,11 +44,34 @@ use std::{
 // which I assumed would always be 108, but in some cases it can be lower (104)
 const DEVD_PIPE: &str = "/var/run/devd.seqpacket.pipe";
 const DEFAULT_UNIT_SYSCTL: &str = "hw.snd.default_unit";
+const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 // `snd_unit` is declared as a standard 32-bit C integer (int) in the kernel
 // it is set to -1 before and audio hardware has attached, and if there is no
 // default loaded
 pub static DEFAULT_UNIT: AtomicI32 = AtomicI32::new(-1);
+static MONITOR: OnceLock<Result<(), String>> = OnceLock::new();
+
+fn read_default_unit() -> std::io::Result<c_int> {
+    let name = CString::new(DEFAULT_UNIT_SYSCTL).expect("sysctl name contains no nul bytes");
+    let mut len = std::mem::size_of::<c_int>() as libc::size_t;
+    let mut unit: c_int = 0;
+    let result = unsafe {
+        sysctlbyname(
+            name.as_ptr(),
+            &mut unit as *mut c_int as *mut libc::c_void,
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+
+    if result == 0 {
+        Ok(unit)
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
 
 fn monitor() -> Result<(), ()> {
     unsafe {
@@ -133,30 +163,37 @@ fn monitor() -> Result<(), ()> {
 // practically infallible, unless sysctl has a meltdown,
 // in which any errors are swallowed
 fn polling_fallback() {
-    let name = CString::new(DEFAULT_UNIT_SYSCTL).unwrap();
-
     loop {
-        // `sysctl hw.snd.default_unit`: gives the human-readable full OID line
-        // `sysctl -n hw.snd.default_unti`: gives just the raw intiger (way better for parsing)
-        //
-        // Instead this manually calls libc's `sysctlbyname` which avoids string parsing, and is
-        // the better way to do it
-        let mut len = std::mem::size_of::<c_int>() as libc::size_t; // can be modified on error, so we reset it every pass
-        let mut unit: c_int = 0;
-        let r = unsafe {
-            sysctlbyname(
-                name.as_ptr(),
-                &mut unit as *mut c_int as *mut libc::c_void, // casting...
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            )
-        };
-        if r == 0 {
+        if let Ok(unit) = read_default_unit() {
             DEFAULT_UNIT.store(unit, Ordering::Relaxed);
         }
 
         // A reasonable balance between responsiveness and busy-work
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::thread::sleep(POLL_INTERVAL);
     }
+}
+
+pub fn start_monitor() -> Result<(), Error> {
+    let result = MONITOR.get_or_init(|| {
+        let unit = read_default_unit()
+            .map_err(|e| format!("Failed to read the default OSS device: {e}"))?;
+        DEFAULT_UNIT.store(unit, Ordering::Relaxed);
+
+        std::thread::Builder::new()
+            .name("cpal_oss_default".into())
+            .spawn(|| {
+                if monitor().is_err() {
+                    polling_fallback();
+                }
+            })
+            .map(|thread: JoinHandle<()>| {
+                drop(thread);
+            })
+            .map_err(|e| format!("Failed to create OSS default device monitor: {e}"))
+    });
+
+    result
+        .as_ref()
+        .map(|_| ())
+        .map_err(|message| Error::with_message(ErrorKind::DeviceNotAvailable, message.clone()))
 }
