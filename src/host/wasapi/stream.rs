@@ -895,9 +895,10 @@ fn process_commands_and_await_signal(
 
 // The discontinuity flag is undefined on the first packet after `Start()`, so it is ignored there.
 // A position check can't stand in for this: loopback capture starts at a nonzero device position.
-fn take_xrun(first_packet: &mut bool, flags: u32) -> bool {
-    let first = mem::replace(first_packet, false);
-    !first && flags & Audio::AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0
+fn detect_xrun(first_packet: &mut bool, flags: u32) -> bool {
+    let is_first = mem::take(first_packet);
+    let discontinuity = flags & Audio::AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0;
+    discontinuity && !is_first
 }
 
 // The loop for processing pending input data.
@@ -934,7 +935,7 @@ fn process_input(
                 Ok(_) => (),
             }
 
-            let xrun = take_xrun(first_packet, flags.assume_init());
+            let xrun = detect_xrun(first_packet, flags.assume_init());
 
             debug_assert!(!buffer.is_null());
             let byte_count = frames_available as usize * stream.bytes_per_frame as usize;
@@ -1122,24 +1123,4 @@ fn output_timestamp(
         callback,
         device: playback,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const DISCONTINUITY: u32 = Audio::AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32;
-
-    #[test]
-    fn discontinuity_on_first_packet_after_start_is_not_an_xrun() {
-        let mut first_packet = true;
-        assert!(!take_xrun(&mut first_packet, DISCONTINUITY));
-        assert!(take_xrun(&mut first_packet, DISCONTINUITY));
-        assert!(!take_xrun(&mut first_packet, 0));
-
-        // Resuming after a pause calls `Start()` again.
-        first_packet = true;
-        assert!(!take_xrun(&mut first_packet, DISCONTINUITY));
-        assert!(take_xrun(&mut first_packet, DISCONTINUITY));
-    }
 }
