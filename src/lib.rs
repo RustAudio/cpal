@@ -518,7 +518,7 @@ pub struct SupportedDuplexStreamConfigRange {
 /// All backends use these same concrete iterator types for supported stream configurations.
 #[allow(dead_code)]
 pub(crate) mod iter {
-    use super::{SupportedStreamConfigRange, SupportedDuplexStreamConfigRange};
+    use super::{SupportedDuplexStreamConfigRange, SupportedStreamConfigRange};
 
     /// Iterator type for supported input stream configurations.
     ///
