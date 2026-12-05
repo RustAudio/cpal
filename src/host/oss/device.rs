@@ -1,6 +1,13 @@
 //! OSS device enumeration via raw text parsing of /dev/sndstat.
 
-use std::{fmt, fmt::Display, fs, io, os::fd::AsRawFd, sync::Arc, vec};
+use std::{
+    fmt,
+    fmt::Display,
+    fs, io,
+    os::fd::AsRawFd,
+    sync::{Arc, atomic::Ordering},
+    vec,
+};
 
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
@@ -10,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    DEFAULT_DSP_PATH, SNDSTAT_PATH, error_from_io,
+    DEFAULT_DSP_PATH, SNDSTAT_PATH, default, error_from_io,
     probe::{Mode, blocking_open_dsp, open_dsp, probe_configs},
     stream::Control,
     syscall::{self, ioctl_int},
@@ -221,6 +228,12 @@ impl DeviceTrait for Device {
         E: FnMut(Error) + Send + 'static,
     {
         validate_stream_config(&config)?;
+        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
+            default::start_monitor()?;
+            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
+        } else {
+            None
+        };
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Read, timeout)?;
@@ -231,7 +244,6 @@ impl DeviceTrait for Device {
         control.set_fd(fd_id);
         let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let worker_ctl = control.clone();
-        let dynamic = self.path == DEFAULT_DSP_PATH;
 
         let worker = std::thread::Builder::new()
             .name("cpal_oss_in".into())
@@ -244,7 +256,7 @@ impl DeviceTrait for Device {
                     error_callback,
                     sample_format,
                     config,
-                    dynamic,
+                    initial_default_unit,
                 );
             })
             .map_err(|e| {
@@ -274,6 +286,12 @@ impl DeviceTrait for Device {
         E: FnMut(Error) + Send + 'static,
     {
         validate_stream_config(&config)?;
+        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
+            default::start_monitor()?;
+            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
+        } else {
+            None
+        };
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Write, timeout)?;
@@ -284,7 +302,6 @@ impl DeviceTrait for Device {
         control.set_fd(fd_id);
         let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let worker_ctl = control.clone();
-        let dynamic = self.path == DEFAULT_DSP_PATH;
 
         let worker = std::thread::Builder::new()
             .name("cpal_oss_out".into())
@@ -297,7 +314,7 @@ impl DeviceTrait for Device {
                     error_callback,
                     sample_format,
                     config,
-                    dynamic,
+                    initial_default_unit,
                 );
             })
             .map_err(|e| {
