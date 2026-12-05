@@ -56,9 +56,11 @@ pub trait HostTrait {
     ///
     /// - [`ErrorKind::HostUnavailable`] if the host has become unreachable (e.g. the audio
     ///   daemon crashed or was stopped).
+    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to enumerate devices.
     /// - [`ErrorKind::BackendError`] for unclassifiable backend failures.
     ///
     /// [`ErrorKind::HostUnavailable`]: crate::ErrorKind::HostUnavailable
+    /// [`ErrorKind::PermissionDenied`]: crate::ErrorKind::PermissionDenied
     /// [`ErrorKind::BackendError`]: crate::ErrorKind::BackendError
     fn devices(&self) -> Result<Self::Devices, Error>;
 
