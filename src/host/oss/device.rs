@@ -12,8 +12,9 @@ use std::{
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
     DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, SampleFormat, StreamConfig,
-    SupportedStreamConfig, SupportedStreamConfigRange, duplex::validate_duplex_config,
-    host::oss::stream, traits::DeviceTrait, validate_stream_config,
+    SupportedStreamConfig, duplex::validate_duplex_config,
+    host::oss::stream, iter::{SupportedInputConfigs, SupportedOutputConfigs},
+    traits::DeviceTrait, validate_stream_config,
 };
 
 use super::{
@@ -53,23 +54,6 @@ impl PartialEq for Device {
 
 impl Eq for Device {}
 
-#[derive(Clone)]
-pub struct SupportedConfigsIter {
-    inner: vec::IntoIter<SupportedStreamConfigRange>,
-}
-
-impl Iterator for SupportedConfigsIter {
-    type Item = SupportedStreamConfigRange;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.inner.size_hint()
-    }
-}
-
 fn get_device_name(path: &str) -> Result<String, Error> {
     let fd = open_dsp(path, Mode::Read).map_err(|e| {
         Error::with_message(
@@ -95,8 +79,8 @@ fn get_device_name(path: &str) -> Result<String, Error> {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedConfigsIter;
-    type SupportedOutputConfigs = SupportedConfigsIter;
+    type SupportedInputConfigs = SupportedInputConfigs;
+    type SupportedOutputConfigs = SupportedOutputConfigs;
     type Stream = super::Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -153,9 +137,7 @@ impl DeviceTrait for Device {
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         if self.supports_input() {
             match probe_configs(&self.path, Mode::Read) {
-                Ok(ranges) => Ok(SupportedConfigsIter {
-                    inner: ranges.into_iter(),
-                }),
+                Ok(ranges) => Ok(ranges.into_iter()),
                 Err(e) => Err(error_from_io(e)),
             }
         } else {
@@ -166,9 +148,7 @@ impl DeviceTrait for Device {
     fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
         if self.supports_output() {
             match probe_configs(&self.path, Mode::Write) {
-                Ok(ranges) => Ok(SupportedConfigsIter {
-                    inner: ranges.into_iter(),
-                }),
+                Ok(ranges) => Ok(ranges.into_iter()),
                 Err(e) => Err(error_from_io(e)),
             }
         } else {
