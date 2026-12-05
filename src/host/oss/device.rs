@@ -1,6 +1,6 @@
-//! OSS device enumeration via /dev/sndstat.
+//! OSS device enumeration via raw text parsing of /dev/sndstat.
 
-use std::{fmt, fmt::Display, fs, io, sync::Arc, vec};
+use std::{fmt, fmt::Display, fs, io, os::fd::AsRawFd, sync::Arc, vec};
 
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
@@ -227,6 +227,9 @@ impl DeviceTrait for Device {
         let (period_bytes, buf_size) = stream::configure(&fd, &config, sample_format, true)?;
 
         let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let worker_ctl = control.clone();
         let dynamic = self.path == DEFAULT_DSP_PATH;
 
@@ -254,6 +257,7 @@ impl DeviceTrait for Device {
         Ok(super::Stream {
             control,
             worker: Some(worker),
+            direction: Mode::Read,
         })
     }
 
@@ -276,6 +280,9 @@ impl DeviceTrait for Device {
         let (period_bytes, buf_size) = stream::configure(&fd, &config, sample_format, false)?;
 
         let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let worker_ctl = control.clone();
         let dynamic = self.path == DEFAULT_DSP_PATH;
 
@@ -303,6 +310,7 @@ impl DeviceTrait for Device {
         Ok(super::Stream {
             control,
             worker: Some(worker),
+            direction: Mode::Write,
         })
     }
 
@@ -338,6 +346,9 @@ impl DeviceTrait for Device {
             stream::configure_duplex(&fd, &config, sample_format)?;
 
         let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let worker_ctl = control.clone();
 
         let worker = std::thread::Builder::new()
@@ -364,6 +375,7 @@ impl DeviceTrait for Device {
         Ok(super::Stream {
             control,
             worker: Some(worker),
+            direction: Mode::ReadWrite,
         })
     }
 }
