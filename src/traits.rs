@@ -262,10 +262,10 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
     fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, Error> {
-        return Err(Error::with_message(
+        Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
             "duplex streams are not supported by this host",
-        ));
+        ))
     }
 
     /// The default input stream configuration for the device.
