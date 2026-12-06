@@ -107,9 +107,9 @@ impl DeviceTrait for Device {
     fn id(&self) -> Result<crate::DeviceId, Error> {
         // FreeBSD has no persistent device IDs unfortunately.
         // They simply leave the OSS spec for handle empty.
-        Ok(crate::DeviceId::new(
-            crate::HostId::Oss,
-            get_device_name(&self.path)?,
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "FreeBSD OSS has no persistent device IDs",
         ))
     }
 
