@@ -101,11 +101,7 @@ impl StreamTrait for Stream {
                 Ok(())
             }
             Mode::Write | Mode::ReadWrite => {
-                if state == StreamState::Paused {
-                    let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
-                    return Ok(());
-                }
-                if timeout == Some(Duration::ZERO) {
+                if state == StreamState::Paused || timeout == Some(Duration::ZERO) {
                     let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
                     return Ok(());
                 }
@@ -114,8 +110,8 @@ impl StreamTrait for Stream {
                 loop {
                     let result =
                         syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_GETODELAY, 0);
-                    let delay = result.map(|v| v.max(0)).unwrap_or(0);
-                    if delay == 0 {
+
+                    if !matches!(result, Ok(1..)) {
                         break;
                     }
                     if let Some(deadline) = deadline {
@@ -158,9 +154,7 @@ impl Drop for Stream {
         self.control.drop_stream();
         let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
-        if let Some(h) = self.worker.take() {
-            let _ = h.join();
-        }
+        self.worker.take().inspect(|h| { h.join(); });
     }
 }
 
