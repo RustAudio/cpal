@@ -140,57 +140,57 @@ impl DeviceTrait for Device {
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
-        if self.supports_input() {
-            match probe_configs(&self.path, Mode::Read) {
-                Ok(ranges) => Ok(ranges.into_iter()),
-                Err(e) => Err(error_from_io(e)),
-            }
-        } else {
-            Err(Error::new(ErrorKind::UnsupportedOperation))
+        if !self.supports_input() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        match probe_configs(&self.path, Mode::Read) {
+            Ok(ranges) => Ok(ranges.into_iter()),
+            Err(e) => Err(error_from_io(e)),
         }
     }
 
     fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
-        if self.supports_output() {
-            match probe_configs(&self.path, Mode::Write) {
-                Ok(ranges) => Ok(ranges.into_iter()),
-                Err(e) => Err(error_from_io(e)),
-            }
-        } else {
-            Err(Error::new(ErrorKind::UnsupportedOperation))
+        if !self.supports_output() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        match probe_configs(&self.path, Mode::Write) {
+            Ok(ranges) => Ok(ranges.into_iter()),
+            Err(e) => Err(error_from_io(e)),
         }
     }
 
     // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
     // with `SupportedStreamConfigRange::cmp_default_heuristics`.
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
-        if self.supports_input() {
-            self.supported_input_configs()?
-                .max_by(|a, b| a.cmp_default_heuristics(b))
-                .map(|f| {
-                    f.try_with_standard_sample_rate()
-                        .unwrap_or_else(|| f.with_max_sample_rate())
-                })
-                .ok_or(Error::new(ErrorKind::UnsupportedConfig))
-        } else {
-            Err(Error::new(ErrorKind::UnsupportedOperation))
+        if !self.supports_input() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
+
+        self.supported_input_configs()?
+            .max_by(|a, b| a.cmp_default_heuristics(b))
+            .map(|f| {
+                f.try_with_standard_sample_rate()
+                    .unwrap_or_else(|| f.with_max_sample_rate())
+            })
+            .ok_or(Error::new(ErrorKind::UnsupportedConfig))
     }
 
     // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
     // with `SupportedStreamConfigRange::cmp_default_heuristics`.
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         if self.supports_output() {
-            self.supported_output_configs()?
-                .max_by(|a, b| a.cmp_default_heuristics(b))
-                .map(|f| {
-                    f.try_with_standard_sample_rate()
-                        .unwrap_or_else(|| f.with_max_sample_rate())
-                })
-                .ok_or(Error::new(ErrorKind::UnsupportedConfig))
-        } else {
-            Err(Error::new(ErrorKind::UnsupportedOperation))
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
+
+        self.supported_output_configs()?
+            .max_by(|a, b| a.cmp_default_heuristics(b))
+            .map(|f| {
+                f.try_with_standard_sample_rate()
+                    .unwrap_or_else(|| f.with_max_sample_rate())
+            })
+            .ok_or(Error::new(ErrorKind::UnsupportedConfig))
     }
 
     // Leaving this here as a reminder for me to look into this,
@@ -332,14 +332,15 @@ impl DeviceTrait for Device {
         E: FnMut(Error) + Send + 'static,
     {
         validate_duplex_config(&config)?;
-        let sample_format = if input_sample_format == output_sample_format {
-            input_sample_format
-        } else {
+
+        if input_sample_format != output_sample_format {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedConfig,
                 "OSS duplex must share the same sample format between input and output",
             ));
-        };
+        }
+        
+        let sample_format = input_sample_format;
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::ReadWrite, timeout)?;
