@@ -163,24 +163,21 @@ pub(super) fn probe_configs(
                     break;
                 }
                 let got = ioctl_int(&fd, syscall::SNDCTL_DSP_SPEED, rate)?;
-                if rate_close_enough(rate, got) {
-                    rates.push(rate as u32);
-
-                    // Query the buffer size on the first working config for
-                    // this (format, channels) pair. Buffer parameters depend
-                    // only on format and channels on OSS, not on sample rate.
-                    if rates.len() == 1 {
-                        if let Some(frames) =
-                            query_buffer_frames(&fd, mode, ch as u16, *sample_format)
-                        {
-                            buffer_size = SupportedBufferSize::Range {
-                                min: frames,
-                                max: frames,
-                            };
-                        }
-                    }
-                } else {
+                if !rate_close_enough(rate, got) {
                     break;
+                }
+
+                rates.push(rate as u32);
+
+                // Query the buffer size on the first working config for
+                // this (format, channels) pair. Buffer parameters depend
+                // only on format and channels on OSS, not on sample rate.
+                if rates.len() == 1 && let Some(frames) =
+                        query_buffer_frames(&fd, mode, ch as u16, *sample_format) {
+                    buffer_size = SupportedBufferSize::Range {
+                        min: frames,
+                        max: frames,
+                    };
                 }
             }
 
