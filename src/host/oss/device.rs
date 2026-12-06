@@ -339,7 +339,7 @@ impl DeviceTrait for Device {
                 "OSS duplex must share the same sample format between input and output",
             ));
         }
-        
+
         let sample_format = input_sample_format;
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here

@@ -172,8 +172,9 @@ pub(super) fn probe_configs(
                 // Query the buffer size on the first working config for
                 // this (format, channels) pair. Buffer parameters depend
                 // only on format and channels on OSS, not on sample rate.
-                if rates.len() == 1 && let Some(frames) =
-                        query_buffer_frames(&fd, mode, ch as u16, *sample_format) {
+                if rates.len() == 1
+                    && let Some(frames) = query_buffer_frames(&fd, mode, ch as u16, *sample_format)
+                {
                     buffer_size = SupportedBufferSize::Range {
                         min: frames,
                         max: frames,
