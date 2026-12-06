@@ -41,7 +41,9 @@ pub(super) fn device_timestamp(
                 .unwrap_or(0)
         }
         false => {
-            // [TODO] [RESEARCH] I believe this is actually until the END of the buffer, not the first sample
+            // This delay is essentially the number of bytes that have been written to the device but not yet played.
+            // Because this function must be called before the user callback which writes data to the buffer, this will
+            // indeed be the timestamp till the first sample of the new buffer will play, matching cpal's promise.
             ioctl_int(fd, SNDCTL_DSP_GETODELAY, 0)
                 .map(|v| v as u64)
                 .unwrap_or(0)

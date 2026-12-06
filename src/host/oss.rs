@@ -63,7 +63,7 @@ impl HostTrait for Host {
         }
 
         if id.id() == DEFAULT_DSP_PATH {
-            return device::default_device();
+            return Some(device::default_device());
         }
 
         self.devices()
@@ -72,18 +72,17 @@ impl HostTrait for Host {
     }
 
     fn default_input_device(&self) -> Option<Self::Device> {
-        device::default_device()
+        Some(device::default_device())
     }
 
     fn default_output_device(&self) -> Option<Self::Device> {
-        device::default_device()
+        Some(device::default_device())
     }
 }
 
 /// Map an OS error from `open`/`ioctl`/`read`/`write` on a dsp node to a `cpal::Error`.
 fn error_from_io(err: io::Error) -> Error {
     let kind = match err.raw_os_error() {
-        // [TODO] add EOF?
         Some(libc::ENODEV | libc::ENXIO | libc::ENOENT) => ErrorKind::DeviceNotAvailable,
         Some(libc::EPERM | libc::EACCES) => ErrorKind::PermissionDenied,
         Some(libc::EBUSY | libc::EAGAIN) => ErrorKind::DeviceBusy,

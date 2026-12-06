@@ -113,7 +113,7 @@ pub(super) fn blocking_open_dsp(
 
 /// Common sample rates used to probe a device with.
 ///
-/// I tried swapping to cpal's own ones, but this caused issues.
+/// I tried swapping to cpal's own ones, but this caused issues. (`COMMON_SAMPLE_RATES`)
 /// trying to set a sample rate above the devices max rate caused:
 ///   - BackendError "Argument List too long (os error 7)" being returned
 ///   - "pcm0: feeder_build_rate(): can't set destination rate" being logged to the terminal
@@ -123,16 +123,18 @@ pub(super) fn blocking_open_dsp(
 ///   - probing anyway would be wasteful and not 'correct'
 ///   - it causes things to be printed to the terminal, which is suboptimal
 ///
-/// [TODO]: Migrate to cpal's actual `COMMON_SAMPLE_RATES`
+/// Querying the device's min and max sample rates is not trivial, so for now just use a hardcoded list of common rates.
 const PROBE_RATES: &[i32] = &[
     8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000,
 ];
-// [TODO]: Actually clip to device's min/max channel counts
+
 const PROBE_CHANNELS: &[i32] = &[1, 2, 4, 6, 8];
 
 /// Probes a DSP devices for its supported configs by poking at it with various common configs.
 ///
-/// [TODO]: I assume calling this/ioctl with Mode::ReadWrite would list duplex formats or fail if <=simplex?
+/// If the device becomes busy mid-prove, it will abort.
+/// 
+/// If cpal's api gap (`supported_duplex_configs`) is ever filled, this function will need updating to support duplex too.
 pub(super) fn probe_configs(
     path: &str,
     mode: Mode,

@@ -14,22 +14,17 @@
 //! }
 
 use std::{
-    fs::File,
-    io::{Read, Write},
-    os::fd::AsRawFd,
-    sync::{
+    fs::File, io::{Read, Write}, os::fd::AsRawFd, sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
-    },
-    thread::JoinHandle,
-    time::{Duration, Instant},
+    }, thread::JoinHandle, time::{Duration, Instant},
 };
 
 use crate::{
     BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
     FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
-    traits::StreamTrait,
+    traits::StreamTrait, SampleRate,
 };
 
 use super::{
@@ -321,7 +316,7 @@ pub(super) fn input_loop<D, E>(
                     }
                 };
 
-                match super::stream::configure(&new_fd, &config, sample_format, true) {
+                match super::stream::configure_simplex(&new_fd, &config, sample_format, true) {
                     Ok((period_size_bytes, buf_size_frames)) => {
                         period_bytes = period_size_bytes;
                         ctl.buffer_size_frames
@@ -474,7 +469,7 @@ pub(super) fn output_loop<D, E>(
                     }
                 };
 
-                match super::stream::configure(&new_fd, &config, sample_format, false) {
+                match super::stream::configure_simplex(&new_fd, &config, sample_format, false) {
                     Ok((period_size_bytes, buf_size_frames)) => {
                         period_bytes = period_size_bytes;
                         ctl.buffer_size_frames
@@ -505,8 +500,13 @@ pub(super) fn output_loop<D, E>(
             let device_ts = clock::device_timestamp(&fd, callback_ts, bytes_per_sec, false);
             fill_equilibrium(&mut buf, sample_format);
 
-            // [TODO] safety note
             let samples = period_bytes / sample_format.sample_size();
+            // SAFETY:
+            // - `buf` is at least `period_bytes` long, and `samples * sample_size <= period_bytes`,
+            //   so the pointer is valid for `samples` samples of `sample_format`.
+            // - Alignment: `buf` is a `Vec<u8>`, so alignment relies on the system allocator
+            //   returning blocks aligned for the widest sample type (true for malloc-based
+            //   allocators, same assumption as the other hosts).
             let mut data =
                 unsafe { Data::from_parts(buf.as_mut_ptr() as *mut (), samples, sample_format) };
 
@@ -575,7 +575,6 @@ pub(super) fn output_loop<D, E>(
 }
 
 /// The loop for reading and writing duplex data
-/// [TODO] Combine into a single polling FD so whatever is ready first can be handled.
 pub(super) fn duplex_loop<D, E>(
     fd: File,
     ctl: Arc<Control>,
@@ -864,53 +863,14 @@ pub(super) fn rate_close_enough(asked: c_int, got: c_int) -> bool {
     (asked - got).abs() <= RATE_TOLERANCE_HZ
 }
 
-pub(super) fn configure(
+pub(super) fn configure_simplex(
     fd: &File,
     config: &StreamConfig,
     fmt: SampleFormat,
-    input: bool, // a bool here as it should only be input/output, use `configure_duplex` otherwise. [TODO] unify them?
+    input: bool, // a bool here as it should only be input/output, use `configure_duplex` otherwise.
 ) -> Result<(usize, FrameCount), Error> {
     // (period_bytes, period_frames)
-    let Some(afmt) = formats::afmt_from_sample_format(fmt) else {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("OSS does not support {fmt}"),
-        ));
-    };
-    let ch = config.channels as c_int;
-    let rate = config.sample_rate as c_int;
-
-    // Fragment size first: classic OSS sizes the buffer when the format is fixed.
-    if let BufferSize::Fixed(frames) = config.buffer_size {
-        let bytes = frames as usize * config.channels as usize * fmt.sample_size();
-        let log2 = bytes.next_power_of_two().trailing_zeros() as c_int;
-        let arg = (2 << 16) | log2; // 2 fragments, 2^log2 bytes each
-        let _ = ioctl_int(fd, syscall::SNDCTL_DSP_SETFRAGMENT, arg); // a hint, so ignore failure
-    }
-
-    // Each call writes back what the driver actually chose: reject mismatches.
-    if ioctl_int(fd, syscall::SNDCTL_DSP_SETFMT, afmt).map_err(error_from_io)? != afmt {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Format: {fmt}/{afmt} was rejected"),
-        ));
-    }
-    if ioctl_int(fd, syscall::SNDCTL_DSP_CHANNELS, ch).map_err(error_from_io)? != ch {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Channels: {ch} was rejected"),
-        ));
-    }
-    // if ioctl_int(fd, consts::SNDCTL_DSP_SPEED, rate).map_err(error_from_io)? != rate {
-    //     return Err(Error::with_message(ErrorKind::UnsupportedConfig, format!("Sample Rate: {rate} was rejected")));
-    // }
-    let got = ioctl_int(fd, syscall::SNDCTL_DSP_SPEED, rate).map_err(error_from_io)?;
-    if !rate_close_enough(rate, got) {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Sample Rate: asked for {rate}, driver gave {got}"),
-        ));
-    }
+    configure(fd, config.channels, config.buffer_size, config.sample_rate, fmt)?;
 
     // Read back the real block size
     let mut info = AudioBufInfo::default();
@@ -928,8 +888,6 @@ pub(super) fn configure(
 
 /// Configure an open device file descriptor for a duplex stream.
 ///
-/// [TODO]: hoist away some duplication between this and `configure`.
-///
 /// In an ideal world, there wouldn't be a difference between input and output here,
 /// and there would be no need to try to squash different input and output buffer sizes
 /// into one FrameCount, unfortunately, due to OSS' `COOKED_MODE` (disabling COOKED mode
@@ -943,12 +901,6 @@ pub(super) fn configure_duplex(
     config: &DuplexStreamConfig,
     fmt: SampleFormat,
 ) -> Result<(usize, usize, FrameCount), Error> {
-    let Some(afmt) = formats::afmt_from_sample_format(fmt) else {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("OSS does not support {fmt}"),
-        ));
-    };
     if config.input_channels != config.output_channels {
         return Err(Error::with_message(
             ErrorKind::UnsupportedConfig,
@@ -956,35 +908,7 @@ pub(super) fn configure_duplex(
         ));
     }
 
-    let ch = config.output_channels as c_int;
-    let rate = config.sample_rate as c_int;
-
-    if let BufferSize::Fixed(frames) = config.buffer_size {
-        let bytes = frames as usize * config.output_channels as usize * fmt.sample_size();
-        let log2 = bytes.next_power_of_two().trailing_zeros() as c_int;
-        let arg = (2 << 16) | log2;
-        let _ = ioctl_int(fd, syscall::SNDCTL_DSP_SETFRAGMENT, arg);
-    }
-
-    if ioctl_int(fd, syscall::SNDCTL_DSP_SETFMT, afmt).map_err(error_from_io)? != afmt {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Format: {fmt}/{afmt} was rejected"),
-        ));
-    }
-    if ioctl_int(fd, syscall::SNDCTL_DSP_CHANNELS, ch).map_err(error_from_io)? != ch {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Channels: {ch} was rejected"),
-        ));
-    }
-    let got = ioctl_int(fd, syscall::SNDCTL_DSP_SPEED, rate).map_err(error_from_io)?;
-    if !rate_close_enough(rate, got) {
-        return Err(Error::with_message(
-            ErrorKind::UnsupportedConfig,
-            format!("Sample Rate: asked for {rate}, driver gave {got}"),
-        ));
-    }
+    configure(fd, config.input_channels, config.buffer_size, config.sample_rate, fmt)?;
 
     let mut in_info = AudioBufInfo::default();
     ioctl_ptr(fd, syscall::SNDCTL_DSP_GETISPACE, &mut in_info).map_err(error_from_io)?;
@@ -1005,4 +929,52 @@ pub(super) fn configure_duplex(
     let period_frames = (in_bytes / frame_bytes).min(out_bytes / frame_bytes) as FrameCount;
 
     Ok((in_bytes, out_bytes, period_frames))
+}
+
+fn configure(
+    fd: &File,
+    channels: u16,
+    buffer_size: BufferSize,
+    sample_rate: SampleRate,
+    sample_format: SampleFormat,
+) -> Result<(), Error>{
+    let ch = channels as c_int;
+    let rate = sample_rate as c_int;
+
+    let Some(afmt) = formats::afmt_from_sample_format(sample_format) else {
+        return Err(Error::with_message(
+            ErrorKind::UnsupportedConfig,
+            format!("OSS does not support {sample_format}"),
+        ));
+    };
+
+    // Fragment size first: classic OSS sizes the buffer when the format is fixed.
+    if let BufferSize::Fixed(frames) = buffer_size {
+        let bytes = frames as usize * ch as usize * sample_format.sample_size();
+        let log2 = bytes.next_power_of_two().trailing_zeros() as c_int;
+        let arg = (2 << 16) | log2;
+        let _ = ioctl_int(fd, syscall::SNDCTL_DSP_SETFRAGMENT, arg);
+    }
+
+    // Each call writes back what the driver actually chose: reject mismatches.
+    if ioctl_int(fd, syscall::SNDCTL_DSP_SETFMT, afmt).map_err(error_from_io)? != afmt {
+        return Err(Error::with_message(
+            ErrorKind::UnsupportedConfig,
+            format!("Format: {sample_format}/{afmt} was rejected"),
+        ));
+    }
+    if ioctl_int(fd, syscall::SNDCTL_DSP_CHANNELS, ch).map_err(error_from_io)? != ch {
+        return Err(Error::with_message(
+            ErrorKind::UnsupportedConfig,
+            format!("Channels: {ch} was rejected"),
+        ));
+    }
+    let got = ioctl_int(fd, syscall::SNDCTL_DSP_SPEED, rate).map_err(error_from_io)?;
+    if !rate_close_enough(rate, got) {
+        return Err(Error::with_message(
+            ErrorKind::UnsupportedConfig,
+            format!("Sample Rate: asked for {rate}, driver gave {got}"),
+        ));
+    }
+    Ok(())
 }

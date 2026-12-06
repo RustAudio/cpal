@@ -33,7 +33,7 @@ pub struct Device {
     /// The full path to the device node to open (e.g. "/dev/dsp0" or "/dev/dsp")
     pub(super) path: String,
     /// Human-readable name from sndstat, (e.g. "Intel 82801I (ICH9) High Definition Audio Controller")
-    pub(super) desc: Option<String>, // [TODO]: Maybe not Option?
+    pub(super) desc: Option<String>,
     pub(super) direction: DeviceDirection,
 }
 
@@ -222,7 +222,7 @@ impl DeviceTrait for Device {
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Read, timeout)?;
-        let (period_bytes, buf_size) = stream::configure(&fd, &config, sample_format, true)?;
+        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, true)?;
 
         let control = Arc::new(Control::new(buf_size));
         let fd_id = fd.as_raw_fd();
@@ -280,7 +280,7 @@ impl DeviceTrait for Device {
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Write, timeout)?;
-        let (period_bytes, buf_size) = stream::configure(&fd, &config, sample_format, false)?;
+        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, false)?;
 
         let control = Arc::new(Control::new(buf_size));
         let fd_id = fd.as_raw_fd();
@@ -383,19 +383,12 @@ impl DeviceTrait for Device {
     }
 }
 
-/// Return the default device.
-/// If the /dev/dsp virtual node is available, always return that,
-/// otherwise fallback to the first device, otherwise, None.
-pub fn default_device() -> Option<Device> {
-    if std::path::Path::new(DEFAULT_DSP_PATH).exists() {
-        Some(Device {
-            path: DEFAULT_DSP_PATH.to_owned(),
-            desc: Some("Default Audio Device".to_owned()),
-            direction: detect_direction(DEFAULT_DSP_PATH),
-        })
-    } else {
-        // [todo] enumerate devices and return the first one, if any
-        None
+/// Return the default device (the /dev/dsp virtual node)
+pub fn default_device() -> Device {
+    Device {
+        path: DEFAULT_DSP_PATH.to_owned(),
+        desc: Some("Default Audio Device".to_owned()),
+        direction: detect_direction(DEFAULT_DSP_PATH),
     }
 }
 
