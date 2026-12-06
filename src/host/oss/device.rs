@@ -127,8 +127,8 @@ impl DeviceTrait for Device {
         )
     }
 
-    /// Whether or whether not the driver reports true native duplex for this device.
-    /// Any failure to open or query means returns false.
+    /// Whether or not the driver reports true native duplex for this device.
+    /// Any failure to open or query returns false.
     fn supports_duplex(&self) -> bool {
         let Ok(fd) = open_dsp(&self.path, Mode::ReadWrite) else {
             return false;
