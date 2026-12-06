@@ -175,8 +175,8 @@ pub(super) struct OssAudioInfo {
     pub _legacy_device: c_int,
     pub _enabled: c_int,
     pub _flags: c_int,
-    pub _min_rate: c_int,     // These can't be used for determining the range to prove at,
-    pub _max_rate: c_int,     // as they can't express 8ch at 48kHz vs 2ch at 192kHz, so
+    pub _min_rate: c_int, // These can't be used for determining the range to prove at,
+    pub _max_rate: c_int, // as they can't express 8ch at 48kHz vs 2ch at 192kHz, so
     pub _min_channels: c_int, // we have to prove with hardcoded values anyways
     pub _max_channels: c_int, //
     pub _binding: c_int,

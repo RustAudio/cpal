@@ -14,17 +14,22 @@
 //! }
 
 use std::{
-    fs::File, io::{Read, Write}, os::fd::AsRawFd, sync::{
+    fs::File,
+    io::{Read, Write},
+    os::fd::AsRawFd,
+    sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
-    }, thread::JoinHandle, time::{Duration, Instant},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
 use crate::{
     BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
-    FrameCount, SampleFormat, StreamConfig, StreamInstant, StreamTimestamp,
+    FrameCount, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
-    traits::StreamTrait, SampleRate,
+    traits::StreamTrait,
 };
 
 use super::{
@@ -870,7 +875,13 @@ pub(super) fn configure_simplex(
     input: bool, // a bool here as it should only be input/output, use `configure_duplex` otherwise.
 ) -> Result<(usize, FrameCount), Error> {
     // (period_bytes, period_frames)
-    configure(fd, config.channels, config.buffer_size, config.sample_rate, fmt)?;
+    configure(
+        fd,
+        config.channels,
+        config.buffer_size,
+        config.sample_rate,
+        fmt,
+    )?;
 
     // Read back the real block size
     let mut info = AudioBufInfo::default();
@@ -908,7 +919,13 @@ pub(super) fn configure_duplex(
         ));
     }
 
-    configure(fd, config.input_channels, config.buffer_size, config.sample_rate, fmt)?;
+    configure(
+        fd,
+        config.input_channels,
+        config.buffer_size,
+        config.sample_rate,
+        fmt,
+    )?;
 
     let mut in_info = AudioBufInfo::default();
     ioctl_ptr(fd, syscall::SNDCTL_DSP_GETISPACE, &mut in_info).map_err(error_from_io)?;
@@ -937,7 +954,7 @@ fn configure(
     buffer_size: BufferSize,
     sample_rate: SampleRate,
     sample_format: SampleFormat,
-) -> Result<(), Error>{
+) -> Result<(), Error> {
     let ch = channels as c_int;
     let rate = sample_rate as c_int;
 

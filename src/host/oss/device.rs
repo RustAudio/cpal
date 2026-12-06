@@ -215,7 +215,8 @@ impl DeviceTrait for Device {
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Read, timeout)?;
-        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, true)?;
+        let (period_bytes, buf_size) =
+            stream::configure_simplex(&fd, &config, sample_format, true)?;
 
         let control = Arc::new(Control::new(buf_size));
         let fd_id = fd.as_raw_fd();
@@ -273,7 +274,8 @@ impl DeviceTrait for Device {
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, Mode::Write, timeout)?;
-        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, false)?;
+        let (period_bytes, buf_size) =
+            stream::configure_simplex(&fd, &config, sample_format, false)?;
 
         let control = Arc::new(Control::new(buf_size));
         let fd_id = fd.as_raw_fd();

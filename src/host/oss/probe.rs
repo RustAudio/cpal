@@ -133,7 +133,7 @@ const PROBE_CHANNELS: &[i32] = &[1, 2, 4, 6, 8];
 /// Probes a DSP devices for its supported configs by poking at it with various common configs.
 ///
 /// If the device becomes busy mid-prove, it will abort.
-/// 
+///
 /// If cpal's api gap (`supported_duplex_configs`) is ever filled, this function will need updating to support duplex too.
 pub(super) fn probe_configs(
     path: &str,
