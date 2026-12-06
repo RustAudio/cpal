@@ -136,7 +136,7 @@ impl DeviceTrait for Device {
         let Ok(caps) = ioctl_int(&fd, syscall::SNDCTL_DSP_GETCAPS, 0) else {
             return false;
         };
-        caps & syscall::PCM_CAP_DUPLEX != 0
+        (caps & syscall::PCM_CAP_DUPLEX) != 0
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
