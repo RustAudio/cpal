@@ -220,18 +220,11 @@ pub(super) trait Monitor: Send + Sync {
 /// AudioObjectPropertyListener is always created and dropped on the same thread.
 /// This avoids potential threading issues with CoreAudio APIs.
 ///
-/// Always listens for:
-/// - device disconnection (`kAudioDevicePropertyDeviceIsAlive`) → `DeviceNotAvailable`
-/// - sample rate changes (`kAudioDevicePropertyNominalSampleRate`) → `StreamInvalidated`
-/// - buffer-size changes (`kAudioDevicePropertyBufferFrameSize`) → refreshes the cached
-///   buffer depth so timestamps and `stop()` stay accurate
+/// When a device disconnects, this manager:
+/// 1. Attempts to pause the stream to stop audio I/O
+/// 2. Calls the error callback with `ErrorKind::DeviceNotAvailable`
 ///
-/// When `listen_buffer_size` is true, a buffer-size change instead reports
-/// `StreamInvalidated`. Duplex streams enable this because their input scratch buffer is
-/// sized exactly to the negotiated frame count; any runtime change invalidates the stream.
-///
-/// On a lost-device event the manager attempts to pause the stream and fires the error
-/// callback. The dedicated thread architecture ensures `Stream` can implement `Send`.
+/// The dedicated thread architecture ensures `Stream` can implement `Send`.
 struct DisconnectManager {
     latch: Latch,
     _shutdown_tx: mpsc::Sender<()>,
@@ -244,7 +237,6 @@ impl DisconnectManager {
         error_callback: Arc<Mutex<ErrorCallback>>,
         latency_refresh: LatencyRefresh,
         pending_xrun: Arc<AtomicBool>,
-        listen_buffer_size: bool,
     ) -> Result<Self, Error> {
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
         let (disconnect_tx, disconnect_rx) = mpsc::channel::<MonitorEvent>();
@@ -279,20 +271,11 @@ impl DisconnectManager {
             );
 
             // Device-global on macOS: another process changing it resizes our IO buffer too.
-            // Simplex streams refresh their cached depth; duplex streams treat it as fatal
-            // because their input scratch buffer is sized to the negotiated frame count.
             let buffer_size_listener = AudioObjectPropertyListener::new(
                 device_id,
                 device_address(kAudioDevicePropertyBufferFrameSize),
                 move || {
-                    if listen_buffer_size {
-                        let _ = disconnect_tx_buffer.send(MonitorEvent::Lost(Error::with_message(
-                            ErrorKind::StreamInvalidated,
-                            "Device buffer size changed",
-                        )));
-                    } else {
-                        let _ = disconnect_tx_buffer.send(MonitorEvent::LatencyChanged);
-                    }
+                    let _ = disconnect_tx_buffer.send(MonitorEvent::LatencyChanged);
                 },
             );
 
@@ -523,35 +506,22 @@ impl Monitor for DefaultOutputMonitor {
     }
 }
 
-/// Owning pointer to a duplex callback wrapper, shared with CoreAudio's render thread.
-///
-/// SAFETY: The pointer originates from `Box::into_raw` in `Device::build_duplex_stream_raw`
-/// and is registered with CoreAudio via `inputProcRefCon`.
-/// CoreAudio dereferences it from its single render thread for the lifetime of the audio unit.
-/// `StreamInner::drop` stops the audio unit (by dropping `audio_unit`) *before* reclaiming the
-/// box, which guarantees the render thread cannot observe a freed pointer. There is no other
-/// concurrent access — the build/drop thread never touches the pointer while the audio unit is
-/// running.
+/// The duplex render callback's refcon, from `Box::into_raw`. Only CoreAudio's render thread
+/// dereferences it, and `StreamInner::drop` stops the audio unit before freeing it.
 struct DuplexCallbackPtr(*mut duplex::DuplexProcWrapper);
 
-// SAFETY: see `DuplexCallbackPtr`. The pointer is shared with CoreAudio's audio thread but is
-// never accessed concurrently from another thread; the audio unit is stopped before the pointer
-// is reclaimed in `StreamInner::drop`.
+// SAFETY: see `DuplexCallbackPtr`; no thread but the render thread touches it while it runs.
 unsafe impl Send for DuplexCallbackPtr {}
 
 struct StreamInner {
     playing: bool,
-    /// Wrapped in [`ManuallyDrop`] so `Drop for StreamInner` can stop the audio unit *before*
-    /// reclaiming [`duplex_callback_ptr`](Self::duplex_callback_ptr). Dropping the inner
-    /// `AudioUnit` stops it, which is what guarantees CoreAudio will not invoke the duplex
-    /// render callback after we free the boxed closure.
+    /// Dropped explicitly, before `duplex_callback_ptr` is freed.
     audio_unit: ManuallyDrop<AudioUnit>,
     // Track the device with which the audio unit was spawned
     _device_id: AudioDeviceID,
     /// Manage the lifetime of the aggregate device used for loopback recording
     _loopback_device: Option<LoopbackDevice>,
-    /// Boxed duplex render callback, owned by this `StreamInner`. `None` for simplex (input or
-    /// output only) streams, populated by the duplex build path.
+    /// `None` for input- or output-only streams.
     duplex_callback_ptr: Option<DuplexCallbackPtr>,
 }
 
@@ -579,19 +549,14 @@ impl StreamInner {
 
 impl Drop for StreamInner {
     fn drop(&mut self) {
-        // SAFETY: This is the sole owning instance of `audio_unit` (wrapped in `ManuallyDrop`
-        // so we control drop order). Dropping it stops the audio unit, which guarantees
-        // CoreAudio will not invoke the render callback after this point. That makes it safe
-        // to reclaim the duplex callback box below. `audio_unit` is not accessed afterwards.
+        // SAFETY: dropped once, never used again. Dropping stops the render callback.
         unsafe {
             ManuallyDrop::drop(&mut self.audio_unit);
         }
 
         if let Some(DuplexCallbackPtr(ptr)) = self.duplex_callback_ptr.take() {
             if !ptr.is_null() {
-                // SAFETY: `ptr` was produced by `Box::into_raw` in the duplex build path.
-                // The audio unit was stopped above, so the render thread no longer references
-                // it. We are the sole owner, so reclaiming and dropping is sound.
+                // SAFETY: from `Box::into_raw`, and the render thread was stopped above.
                 unsafe {
                     drop(Box::from_raw(ptr));
                 }
@@ -607,6 +572,8 @@ pub struct Stream {
     // Shared with the reroute monitor so stop() sees the current depth. Zero on capture: no drain.
     drain_frames: Arc<AtomicUsize>,
     sample_rate: SampleRate,
+    /// Set on `start()` so the sample-clock jump across a pause isn't reported as an xrun.
+    clock_reset: Arc<AtomicBool>,
 }
 
 impl Stream {
@@ -616,6 +583,7 @@ impl Stream {
         draining: Arc<AtomicBool>,
         drain_frames: Arc<AtomicUsize>,
         sample_rate: SampleRate,
+        clock_reset: Arc<AtomicBool>,
     ) -> Self {
         Self {
             inner,
@@ -623,6 +591,7 @@ impl Stream {
             draining,
             drain_frames,
             sample_rate,
+            clock_reset,
         }
     }
 
@@ -641,6 +610,7 @@ impl Drop for Stream {
 impl StreamTrait for Stream {
     fn start(&self) -> Result<(), Error> {
         self.draining.store(false, Ordering::Relaxed);
+        self.clock_reset.store(true, Ordering::Relaxed);
         self.inner
             .lock()
             .map_err(|_| Error::with_message(ErrorKind::StreamInvalidated, "Stream lock poisoned"))?

@@ -41,15 +41,17 @@ pub struct DuplexStreamConfig {
     pub buffer_size: BufferSize,
 }
 
-#[cfg(all(
-    feature = "jack",
-    any(
-        target_os = "linux",
-        target_os = "dragonfly",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "macos",
-        target_os = "windows",
+#[cfg(any(
+    target_os = "macos",
+    all(
+        feature = "jack",
+        any(
+            target_os = "linux",
+            target_os = "dragonfly",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "windows",
+        )
     )
 ))]
 /// Applies [`validate_stream_config`] to each direction of a duplex configuration.

@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DeviceTrait::build_duplex_stream()`, `build_duplex_stream_raw()`, `default_duplex_config()`, and `supports_duplex()` for capture and playback from one device-level callback.
 - **ALSA**: Duplex streams are now supported.
 - **AudioWorklet**: Input and duplex streams are now supported.
-- **CoreAudio**: Duplex streams are now supported.
+- **CoreAudio**: Duplex streams are now supported. They keep running when the device buffer size changes, and never deliver more frames per callback than the buffer size they were built with.
+- **CoreAudio**: `CallbackInfo::xrun()` also reports frames lost to gaps in the device sample clock, such as the I/O restart that follows a buffer-size change.
 - **JACK**: Duplex streams are now supported.
 - **WebAudio**: Input and duplex streams are now supported.
 - **WebAudio**: Added support for Emscripten targets via [wasm-bindgen/Emscripten integration](https://github.com/wasm-bindgen/wasm-bindgen/issues/5237).
