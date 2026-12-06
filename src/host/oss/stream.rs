@@ -149,9 +149,9 @@ impl Drop for Stream {
         self.control.drop_stream();
         let _ = syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_SETTRIGGER, 0);
         let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
-        self.worker.take().map(|h| {
+        if let Some(h) = self.worker.take() {
             let _ = h.join();
-        });
+        }
     }
 }
 
