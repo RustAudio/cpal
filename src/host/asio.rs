@@ -12,7 +12,8 @@ use std::{
 
 pub use self::{
     device::{
-        Device, Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+        Device, Devices, SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs,
+        SupportedOutputConfigs,
     },
     stream::Stream,
 };
@@ -77,6 +78,7 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
     type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

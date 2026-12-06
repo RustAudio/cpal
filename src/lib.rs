@@ -497,12 +497,28 @@ pub struct SupportedStreamConfigRange {
     pub(crate) sample_format: SampleFormat,
 }
 
+/// Describes a range of supported duplex stream configurations, retrieved via the
+/// [`Device::supported_duplex_configs`](traits::DeviceTrait::supported_duplex_configs) method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SupportedDuplexStreamConfigRange {
+    pub(crate) input_channels: ChannelCount,
+    pub(crate) output_channels: ChannelCount,
+    /// Minimum value for the sample rate of the supported formats.
+    pub(crate) min_sample_rate: SampleRate,
+    /// Maximum value for the sample rate of the supported formats.
+    pub(crate) max_sample_rate: SampleRate,
+    /// Buffer size ranges supported by the device
+    pub(crate) buffer_size: SupportedBufferSize,
+    /// Type of data expected by the device.
+    pub(crate) sample_format: SampleFormat,
+}
+
 /// Common iterator types used by backend implementations.
 ///
 /// All backends use these same concrete iterator types for supported stream configurations.
 #[allow(dead_code)]
 pub(crate) mod iter {
-    use super::SupportedStreamConfigRange;
+    use super::{SupportedDuplexStreamConfigRange, SupportedStreamConfigRange};
 
     /// Iterator type for supported input stream configurations.
     ///
@@ -521,6 +537,12 @@ pub(crate) mod iter {
     /// This is the iterator type returned by all backend implementations of
     /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_loopback_configs)
     pub type SupportedLoopbackConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
+
+    /// Iterator type for supported duplex stream configurations.
+    ///
+    /// This is the iterator type returned by all backend implementations of
+    /// [`DeviceTrait::supported_duplex_configs`](crate::traits::DeviceTrait::supported_duplex_configs)
+    pub type SupportedDuplexConfigs = std::vec::IntoIter<SupportedDuplexStreamConfigRange>;
 }
 
 /// Describes a single supported stream configuration, retrieved via either a
