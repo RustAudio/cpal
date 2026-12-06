@@ -98,6 +98,11 @@
 //! > use a single thread for all streams). *If this is an issue for your platform or design,
 //! > please share your issue and use-case with the CPAL team on the GitHub issue tracker for
 //! > consideration.*
+//! >
+//! > On WebAssembly, CPAL does not create a dedicated native thread for the callback. The
+//! > WebAudio host receives `onaudioprocess` events from `ScriptProcessorNode`, while the optional
+//! > AudioWorklet host invokes the callback from its `process()` handler. Browser scheduling
+//! > determines the executing thread, so do not assume it is the thread that created the stream.
 //!
 //! The data callback is real-time code. You must not allocate, lock, block, or do I/O in it, and
 //! you must not call back into CPAL from it. Reentrancy isn't supported and backends differ in how
