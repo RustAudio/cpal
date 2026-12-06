@@ -174,7 +174,7 @@ impl DeviceTrait for Device {
                 f.try_with_standard_sample_rate()
                     .unwrap_or_else(|| f.with_max_sample_rate())
             })
-            .ok_or(Error::new(ErrorKind::UnsupportedConfig))
+            .ok_or(Error::new(ErrorKind::BackendError))
     }
 
     // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
@@ -190,7 +190,7 @@ impl DeviceTrait for Device {
                 f.try_with_standard_sample_rate()
                     .unwrap_or_else(|| f.with_max_sample_rate())
             })
-            .ok_or(Error::new(ErrorKind::UnsupportedConfig))
+            .ok_or(Error::new(ErrorKind::BackendError))
     }
 
     // Leaving this here as a reminder for me to look into this,
