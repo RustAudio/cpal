@@ -193,13 +193,6 @@ impl DeviceTrait for Device {
             .ok_or(Error::new(ErrorKind::BackendError))
     }
 
-    // Leaving this here as a reminder for me to look into this,
-    // havent read through the default fn in DeviceTrait, but I
-    // doubt it will work properly due to OSS duplex limitations
-    // fn default_duplex_config(&self) -> Result<DuplexStreamConfig, Error> {
-    //     Err(Error::from(ErrorKind::HostUnavailable))
-    // }
-
     fn build_input_stream_raw<D, E>(
         &self,
         config: StreamConfig,
