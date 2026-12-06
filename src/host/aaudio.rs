@@ -156,7 +156,9 @@ struct BufferTuningState {
     mixer_bursts: AtomicI32,
 }
 
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
+pub use crate::iter::{
+    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+};
 pub type Devices = std::vec::IntoIter<Device>;
 
 impl Host {
@@ -570,6 +572,7 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
     type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

@@ -19,8 +19,8 @@ use objc2_avf_audio::AVAudioSession;
 use objc2_core_audio_types::AudioBuffer;
 
 use self::enumerate::{
-    Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-    default_input_device, default_output_device,
+    Devices, SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs,
+    SupportedOutputConfigs, default_input_device, default_output_device,
 };
 use super::{asbd_from_config, host_time_to_stream_instant};
 use crate::{
@@ -176,6 +176,7 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
     type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
