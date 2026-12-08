@@ -1,5 +1,12 @@
 //! Low-level library for audio input and output, written in Rust.
 //!
+//! On WebAssembly, there is no dedicated audio thread. With the default
+//! WebAudio host, the audio callback is normally run on the browser's main
+//! thread whenever a queued buffer finishes playing, so slow or blocking work
+//! elsewhere on the page may cause audible gaps. When the `audioworklet`
+//! feature is enabled, the callback instead runs in the browser's
+//! `AudioWorklet` in small render-sized chunks.
+//!
 //! For higher-level audio playback and capture, consider
 //! [Rodio](https://github.com/RustAudio/rodio) or similar libraries.
 //!
