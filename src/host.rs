@@ -433,7 +433,12 @@ pub(crate) async fn request_microphone() -> Result<web_sys::MediaStream, wasm_bi
     feature = "wasm-bindgen"
 ))]
 pub(crate) fn is_get_user_media_available() -> bool {
-    web_sys::window().is_some_and(|w| w.navigator().media_devices().is_ok())
+    web_sys::window().is_some_and(|w| {
+        w.navigator().media_devices().is_ok_and(|devices| {
+            let value: &wasm_bindgen::JsValue = devices.as_ref();
+            !value.is_undefined() && !value.is_null()
+        })
+    })
 }
 
 /// Stops every audio track of `media_stream`, releasing the microphone and turning off the
