@@ -107,8 +107,10 @@ fn physical_devices() -> Vec<PhysicalDevice> {
             .ok()
             .and_then(|info| info.get_name().ok().map(|s| s.to_owned()));
 
-        for device_index in alsa::ctl::DeviceIter::new(&ctl) {
-            let device_index = device_index as u32;
+        for device_index in alsa::ctl::PcmDeviceIter::new(&ctl) {
+            let Ok(device_index) = device_index else {
+                continue;
+            };
             let playback_info = ctl
                 .pcm_info(device_index, 0, alsa::Direction::Playback)
                 .ok();
