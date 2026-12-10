@@ -3,8 +3,6 @@
 //! Default backend on Linux and BSD systems.
 
 extern crate alsa;
-#[cfg(feature = "realtime")]
-extern crate alsa_sys;
 extern crate libc;
 
 use std::{
@@ -831,31 +829,20 @@ impl StreamInner {
 
     #[cfg(feature = "realtime")]
     fn is_rt_eligible(&self) -> bool {
-        use alsa_sys::*;
-        // SAFETY: `alsa::pcm::PCM` is `pub struct PCM(*mut snd_pcm_t, Cell<bool>)`. The crate
-        // does not expose a public `as_ptr()`, but we can cast and read from it.
-        // TODO: replace with `self.handle.as_ptr()` once alsa-rs exposes it publicly.
-        let raw = unsafe {
-            (&self.handle as *const alsa::pcm::PCM)
-                .cast::<*mut snd_pcm_t>()
-                .read()
-        };
-        let pcm_type = unsafe { snd_pcm_type(raw) };
-
         // Only attempt RT promotion for types known not to spin and not to chain to a
         // server-backed backend. Therefore, we exclude:
         // - NULL: always-ready poll() spins and exhausts RLIMIT_RTTIME, causing SIGXCPU.
         // - IOPLUG/EXTPLUG: may route to PulseAudio, causing priority inversion and SIGXCPU.
         // - HOOKS, SOFTVOL, PLUG, RATE, ROUTE, COPY: that can chain to either of the above.
         matches!(
-            pcm_type,
-            SND_PCM_TYPE_HW
-                | SND_PCM_TYPE_LINEAR
-                | SND_PCM_TYPE_ALAW
-                | SND_PCM_TYPE_MULAW
-                | SND_PCM_TYPE_ADPCM
-                | SND_PCM_TYPE_LINEAR_FLOAT
-                | SND_PCM_TYPE_IEC958
+            self.handle.get_type(),
+            Ok(alsa::pcm::Type::Hw
+                | alsa::pcm::Type::Linear
+                | alsa::pcm::Type::Alaw
+                | alsa::pcm::Type::Mulaw
+                | alsa::pcm::Type::Adpcm
+                | alsa::pcm::Type::LinearFloat
+                | alsa::pcm::Type::Iec958)
         )
     }
 }
