@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Linux**: `realtime` can now promote threads without requiring `realtime-dbus`.
 - **PipeWire**: Set `node.rate` property so that `default.clock.allowed-rates` PipeWire config works.
 - Document the interleaved sample layout in stream callbacks.
+- **JACK**: Bumped MSRV to 1.88.
 
 ### Deprecated
 
