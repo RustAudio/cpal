@@ -647,9 +647,9 @@ fn hardware_latency_frames<PS>(
 ) -> Option<FrameCount> {
     let frames = ports
         .iter()
-        .map(|port| {
+        .filter_map(|port| {
             // This reads a cached value and is documented as safe to call from the process callback.
-            port.get_latency_range(mode).1
+            port.get_latency_range(mode).ok().map(|range| range.1)
         })
         .max() // conservative: use worst-case latency across all ports
         .unwrap_or(0);
