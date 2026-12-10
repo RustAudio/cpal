@@ -665,7 +665,9 @@ impl Data {
     where
         T: SizedSample,
     {
-        if T::FORMAT == self.sample_format {
+        if T::FORMAT == self.sample_format
+            && std::mem::size_of::<T>() == self.sample_format.sample_size()
+        {
             // The safety of this block relies on correct construction of the `Data` instance. See
             // the unsafe `from_parts` constructor for these requirements.
             unsafe { Some(std::slice::from_raw_parts(self.data as *const T, self.len)) }
@@ -681,7 +683,9 @@ impl Data {
     where
         T: SizedSample,
     {
-        if T::FORMAT == self.sample_format {
+        if T::FORMAT == self.sample_format
+            && std::mem::size_of::<T>() == self.sample_format.sample_size()
+        {
             // The safety of this block relies on correct construction of the `Data` instance. See
             // the unsafe `from_parts` constructor for these requirements.
             unsafe {
@@ -1133,5 +1137,88 @@ mod tests {
             })
             .is_ok()
         );
+    }
+
+    /// Deliberately wrong-width sample: 8 bytes claiming `I16` (2 bytes).
+    ///
+    /// All trait impls are safe, so only the width guard in `Data::as_slice`
+    /// stands between this type and an out-of-bounds slice.
+    #[derive(Debug, Copy, Clone, PartialEq, PartialOrd)]
+    #[repr(transparent)]
+    struct FatI16([u8; 8]);
+
+    impl Sample for FatI16 {
+        const EQUILIBRIUM: Self = FatI16([0; 8]);
+        type Signed = i8;
+        type Float = f32;
+    }
+
+    impl FromSample<FatI16> for i8 {
+        fn from_sample_(_: FatI16) -> i8 {
+            0
+        }
+    }
+
+    impl FromSample<i8> for FatI16 {
+        fn from_sample_(_: i8) -> FatI16 {
+            FatI16([0; 8])
+        }
+    }
+
+    impl FromSample<FatI16> for f32 {
+        fn from_sample_(_: FatI16) -> f32 {
+            0.0
+        }
+    }
+
+    impl FromSample<f32> for FatI16 {
+        fn from_sample_(_: f32) -> FatI16 {
+            FatI16([0; 8])
+        }
+    }
+
+    impl SizedSample for FatI16 {
+        const FORMAT: SampleFormat = SampleFormat::I16;
+    }
+
+    #[test]
+    fn as_slice_rejects_wrong_width_sample() {
+        assert_ne!(
+            std::mem::size_of::<FatI16>(),
+            SampleFormat::I16.sample_size()
+        );
+
+        let mut buffer: Vec<i16> = vec![1, 2, 3, 4];
+        // SAFETY: `buffer` outlives `data`; its pointer, length (in samples)
+        // and `I16` format exactly describe the allocation.
+        let mut data = unsafe {
+            Data::from_parts(
+                buffer.as_mut_ptr() as *mut (),
+                buffer.len(),
+                SampleFormat::I16,
+            )
+        };
+
+        assert!(data.as_slice::<FatI16>().is_none());
+        assert!(data.as_slice_mut::<FatI16>().is_none());
+
+        // Positive control: a correct-width type still yields the samples.
+        assert_eq!(data.as_slice::<i16>(), Some(&[1, 2, 3, 4][..]));
+        let slice = data.as_slice_mut::<i16>().expect("i16 slice");
+        assert_eq!(slice.len(), 4);
+        slice[0] = 9;
+        assert_eq!(buffer[0], 9);
+
+        // 24-bit formats store in 4 bytes; their types must still pass.
+        let mut buffer_i24: Vec<I24> = vec![I24::new(3).unwrap(), I24::new(-4).unwrap()];
+        // SAFETY: as above, for the `I24` allocation.
+        let data_i24 = unsafe {
+            Data::from_parts(
+                buffer_i24.as_mut_ptr() as *mut (),
+                buffer_i24.len(),
+                SampleFormat::I24,
+            )
+        };
+        assert_eq!(data_i24.as_slice::<I24>().map(|s| s.len()), Some(2));
     }
 }
