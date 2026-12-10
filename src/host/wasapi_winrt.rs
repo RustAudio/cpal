@@ -280,8 +280,9 @@ impl Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedConfigs;
-    type SupportedOutputConfigs = SupportedConfigs;
+    type SupportedInputConfigs    = SupportedConfigs;
+    type SupportedOutputConfigs   = SupportedConfigs;
+    type SupportedLoopbackConfigs = SupportedConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, CpalError> {
@@ -314,6 +315,18 @@ impl DeviceTrait for Device {
             .pipe(Ok)
     }
 
+    fn supports_input(&self) -> bool {
+        self.direction == Direction::Render
+    }
+
+    fn supports_output(&self) -> bool {
+        self.direction == Direction::Render
+    }
+
+    fn supports_loopback(&self) -> bool {
+        self.supports_output()
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, CpalError> {
         self.supported_configs::<true>()
     }
@@ -322,12 +335,20 @@ impl DeviceTrait for Device {
         self.supported_configs::<false>()
     }
 
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, CpalError> {
+        self.supported_output_configs()
+    }
+
     fn default_input_config(&self) -> Result<SupportedStreamConfig, CpalError> {
         self.default_config::<true>()
     }
 
     fn default_output_config(&self) -> Result<SupportedStreamConfig, CpalError> {
         self.default_config::<false>()
+    }
+
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        self.default_output_config()
     }
 
     fn build_input_stream_raw<DataCallback, ErrorCallback>(
@@ -373,6 +394,29 @@ impl DeviceTrait for Device {
             timeout,
             AudioClient::get_audiorenderclient,
             processing::render
+        )
+    }
+
+    fn build_loopback_stream_raw<DataCallback, ErrorCallback>(
+        &self,
+        config  : StreamConfig,
+        format  : SampleFormat,
+        data_cb : DataCallback,
+        error_cb: ErrorCallback,
+        timeout : Option<Duration>,
+    ) -> Result<Self::Stream, CpalError>
+    where
+        DataCallback : FnMut(&Data, &CallbackInfo) + Send + 'static,
+        ErrorCallback: FnMut(CpalError) + Send + 'static
+    {
+        self.build_stream_inner::<_, _, _, true>(
+            config,
+            format,
+            data_cb,
+            error_cb,
+            timeout,
+            AudioClient::get_audiocaptureclient,
+            processing::capture
         )
     }
 }
