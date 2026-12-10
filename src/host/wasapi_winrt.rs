@@ -288,19 +288,23 @@ impl DeviceTrait for Device {
     fn description(&self) -> Result<DeviceDescription, CpalError> {
         let info = self.info()?;
         let name = info.Name()?.to_string_lossy();
-
-        let reader = device::PropertyReader(info.Properties()?);
-        let (device_type, interface_type) = reader.types()?;
-
+        
         let mut builder = DeviceDescriptionBuilder
             ::new(name.clone())
             .driver(name)
-            .direction(self.direction.into())
-            .device_type(device_type)
-            .interface_type(interface_type);
+            .direction(self.direction.into());
+        
+        if let Ok(props) = info.Properties() {
+            let reader = device::PropertyReader(props);
+            if let Ok((device_type, interface_type)) = reader.types() {
+                builder = builder
+                    .device_type(device_type)
+                    .interface_type(interface_type)
+            }
 
-        if let Some(physical_location) = reader.physical_location()? {
-            builder = builder.address(physical_location);
+            if let Ok(Some(physical_location)) = reader.physical_location() {
+                builder = builder.address(physical_location);
+            }
         }
 
         Ok(builder.build())
