@@ -211,15 +211,11 @@ impl Device {
         let mut audio_client = self.activate(timeout)?;
 
         let waveformat = create_waveformat(config, sample_format)?;
-        let period_frames = match config.buffer_size {
-            BufferSize::Fixed(n) => n,
-            BufferSize::Default => audio_client.get_shared_mode_engine_period(&waveformat)?.default
-        };
 
         audio_client.initialize_client(
             &waveformat,
             device::direction::<INPUT>(),
-            StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 },
+            StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 }, // https://github.com/HEnquist/wasapi-rs/issues/105
             None
         )?;
 
@@ -247,7 +243,7 @@ impl Device {
                 let _monitor = monitor; // RAII guard
 
                 #[cfg(feature = "realtime")]
-                let _rt_guard = boost_current_thread_priority(period_frames, config.sample_rate)
+                let _rt_guard = boost_current_thread_priority(0, config.sample_rate) // these parameters are unused on windows
                     .map_err(|error| safe_err_cb.invoke(error));
 
                 _ = processing::run_loop(
@@ -267,7 +263,6 @@ impl Device {
 
         StreamInner {
             total_frames,
-            period_frames,
             audio_client,
             audio_clock,
             stream_state,
@@ -459,7 +454,6 @@ impl StreamTrait for Stream {
 #[derive(Debug)]
 struct StreamInner {
     total_frames : u32,
-    period_frames: u32,
     audio_client : Arc<SendSync<AudioClient>>,
     audio_clock  : Arc<SendSync<AudioClock>>,
     stream_state : Arc<WaitableStreamState>,
@@ -513,10 +507,17 @@ impl StreamInner {
     }
 
     pub fn buffer_size(&self) -> Result<FrameCount, CpalError> {
-        self.audio_client
-            .get_current_padding()?
-            .pipe(|padding| self.total_frames - padding + self.period_frames)
-            .pipe(Ok)
+        // For regular shared mode streams, WASAPI defaults to a periodicity of 10ms.
+        // This is an undocumented implementation detail that may even change in the middle of the stream,
+        // e.g. when overridden by another client via `IAudioClient3::InitializeSharedAudioStream`.
+        // But that's ok, because this function is explicitly documented to only be an estimate, not a guarantee.
+        let sample_rate = self.audio_clock.get_frequency()?;
+        let period      = (sample_rate / 100) as u32;
+        
+        let current_padding    = self.audio_client.get_current_padding()?;
+        let next_cycle_padding = current_padding.saturating_sub(period); // in case we're about to xrun
+        
+        Ok(self.total_frames - next_cycle_padding)
     }
 
     pub fn now(&mut self) -> StreamInstant {
