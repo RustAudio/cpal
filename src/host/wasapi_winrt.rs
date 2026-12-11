@@ -314,7 +314,7 @@ impl DeviceTrait for Device {
     }
 
     fn supports_input(&self) -> bool {
-        self.direction == Direction::Render
+        self.direction == Direction::Capture
     }
 
     fn supports_output(&self) -> bool {
