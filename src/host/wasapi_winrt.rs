@@ -193,7 +193,7 @@ impl Device {
     }
 
     #[expect(clippy::too_many_arguments, reason = "the 2 fn pointers could be replaced with generics once unique function ZSTs are stabilized")]
-    fn build_stream_inner<Processor, DataCallback, ErrorCallback, const INPUT: bool>(
+    fn build_stream_inner<Processor, DataCallback, ErrorCallback, const INPUT: bool, const LOOPBACK: bool>(
         &self,
         config       : StreamConfig,
         sample_format: SampleFormat,
@@ -208,13 +208,20 @@ impl Device {
         DataCallback : Send + 'static,
         ErrorCallback: FnMut(Error) + Send + 'static
     {
+        let requested_direction = device::direction::<INPUT>();
+
+        let direction_matches = requested_direction == self.direction;
+        if direction_matches == LOOPBACK {
+            return Err(Error::with_message(UnsupportedOperation, "This device does not support the requested stream type"));
+        }
+
         let mut audio_client = self.activate(timeout)?;
 
         let waveformat = create_waveformat(config, sample_format)?;
 
         audio_client.initialize_client(
             &waveformat,
-            device::direction::<INPUT>(),
+            requested_direction,
             StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 }, // https://github.com/HEnquist/wasapi-rs/issues/105
             None
         )?;
@@ -361,7 +368,7 @@ impl DeviceTrait for Device {
         DataCallback : FnMut(&Data, &CallbackInfo) + Send + 'static,
         ErrorCallback: FnMut(CpalError) + Send + 'static
     {
-        self.build_stream_inner::<_, _, _, true>(
+        self.build_stream_inner::<_, _, _, true, false>(
             config,
             format,
             data_cb,
@@ -384,7 +391,7 @@ impl DeviceTrait for Device {
         DataCallback: FnMut(&mut Data, &CallbackInfo) + Send + 'static,
         ErrorCallback: FnMut(CpalError) + Send + 'static,
     {
-        self.build_stream_inner::<_, _, _, false>(
+        self.build_stream_inner::<_, _, _, false, false>(
             config,
             format,
             data_cb,
@@ -407,7 +414,7 @@ impl DeviceTrait for Device {
         DataCallback : FnMut(&Data, &CallbackInfo) + Send + 'static,
         ErrorCallback: FnMut(CpalError) + Send + 'static
     {
-        self.build_stream_inner::<_, _, _, true>(
+        self.build_stream_inner::<_, _, _, true, true>(
             config,
             format,
             data_cb,
