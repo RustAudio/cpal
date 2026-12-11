@@ -97,8 +97,7 @@ impl Display for Device {
             device::Kind::Default => {
                 let is_input = self.direction == Direction::Capture;
                 let prefix   = if is_input { "In" } else { "Out" };
-                Display::fmt(prefix, formatter)?;
-                Display::fmt("put", formatter)
+                write!(formatter, "Default {prefix}put (auto-routed)")
             },
             device::Kind::Specific(ref info) => {
                 match info.Name() {
