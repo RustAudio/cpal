@@ -3,6 +3,9 @@
 use cpal::traits::{DeviceTrait, StreamTrait, HostTrait};
 use cpal::Error;
 
+const TONE_FREQ: f32 = 440.0;
+const AMPLITUDE: f32 = 0.2;
+
 fn main() -> Result<(), Error> {
     let host = cpal::default_host();
 
@@ -10,20 +13,21 @@ fn main() -> Result<(), Error> {
     let config = device.default_output_config()?;
 
     let channels = config.channels() as usize;
-    let step = 440.0 / config.sample_rate() as f32;
+    let step = TONE_FREQ / config.sample_rate() as f32;
     let mut phase = 0.0_f32;
 
     let stream = device.build_output_stream(
         config.into(),
         move |data: &mut [f32], _info| {
             for frame in data.chunks_mut(channels) {
-                let sample = (phase * std::f32::consts::TAU).sin() * 0.2;
+                let sample = (phase * std::f32::consts::TAU).sin() * AMPLITUDE;
                 frame.fill(sample);
-                phase = (phase + step).fract();
+                phase += step;
+                phase %= 1.0; // prevent float imprecision from endless growth
             }
         },
-        |e| {
-            eprintln!("An error occurred mid stream: {e}")
+        |error| {
+            eprintln!("An error occurred mid stream: {error}")
         },
         None,
     )?;
