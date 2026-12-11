@@ -225,6 +225,7 @@ pub fn create_waveformat(config: StreamConfig, format: SampleFormat) -> Result<W
     .pipe(Ok)
 }
 
+/// Workaround for https://github.com/HEnquist/wasapi-rs/issues/95
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SendSync<T>(pub T);
 
