@@ -288,6 +288,10 @@ impl DeviceTrait for Device {
         ))
     }
 
+    fn supports_input(&self) -> bool {
+        crate::host::is_get_user_media_available()
+    }
+
     /// One `AudioWorkletNode` renders both directions from a single `process()` call per quantum.
     fn supports_duplex(&self) -> bool {
         crate::host::is_get_user_media_available()
