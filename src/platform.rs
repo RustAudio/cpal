@@ -981,6 +981,7 @@ mod platform_impl {
 
     /// The default host for the current compilation target platform.
     pub fn default_host() -> Host {
+        // Try sound servers first, pw -> pulse -> then fallback to low-level: alsa (linux, and others for now) / oss (freebsd)
         #[cfg(feature = "pipewire")]
         if <PipeWireHost as crate::traits::HostTrait>::is_available() {
             if let Ok(host) = PipeWireHost::new() {
@@ -993,13 +994,13 @@ mod platform_impl {
                 return host.into();
             }
         }
-        #[cfg(target_os = "freebsd")]
-        return OssHost::new()
-            .expect("the default host should always be available")
-            .into();
 
+        #[cfg(target_os = "freebsd")]
+        let host = OssHost::new();
         #[cfg(not(target_os = "freebsd"))]
-        return AlsaHost::new()
+        let host = AlsaHost::new();
+
+        return host
             .expect("the default host should always be available")
             .into();
     }
