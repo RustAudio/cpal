@@ -1,4 +1,4 @@
-extern crate asio_sys as sys;
+use asio_sys as sys;
 
 fn main() {
     let asio = sys::Asio::new();
