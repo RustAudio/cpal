@@ -12,10 +12,10 @@ use std::{
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
     DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, SampleFormat, StreamConfig,
+    SupportedStreamConfigRange,
     SupportedStreamConfig,
     duplex::validate_duplex_config,
     host::oss::stream,
-    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
     traits::DeviceTrait,
     validate_stream_config,
 };
@@ -26,6 +26,9 @@ use super::{
     stream::Control,
     syscall::{self, OssSysInfo, SNDCTL_SYSINFO, ioctl_int, ioctl_ptr},
 };
+
+pub type Devices = std::vec::IntoIter<Device>;
+type SupportedSimplexConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 
 #[derive(Clone, Debug, Hash)]
 pub struct Device {
@@ -81,10 +84,18 @@ fn get_device_name(path: &str) -> Result<String, Error> {
     })
 }
 
+impl Device {
+    fn supported_configs(&self, mode: Mode) -> Result<SupportedSimplexConfigs, Error> {
+        probe_configs(&self.path, mode)
+            .map(|r| r.into_iter())
+            .map_err(error_from_io)
+    }
+}
+
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedInputConfigs = SupportedSimplexConfigs;
+    type SupportedOutputConfigs = SupportedSimplexConfigs;
+    type SupportedLoopbackConfigs = SupportedSimplexConfigs;
     type Stream = super::Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -143,10 +154,7 @@ impl DeviceTrait for Device {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
 
-        match probe_configs(&self.path, Mode::Read) {
-            Ok(ranges) => Ok(ranges.into_iter()),
-            Err(e) => Err(error_from_io(e)),
-        }
+        self.supported_configs(Mode::Read)
     }
 
     fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
@@ -154,10 +162,7 @@ impl DeviceTrait for Device {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
 
-        match probe_configs(&self.path, Mode::Write) {
-            Ok(ranges) => Ok(ranges.into_iter()),
-            Err(e) => Err(error_from_io(e)),
-        }
+        self.supported_configs(Mode::Write)
     }
 
     // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
@@ -167,29 +172,17 @@ impl DeviceTrait for Device {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
 
-        self.supported_input_configs()?
-            .max_by(|a, b| a.cmp_default_heuristics(b))
-            .map(|f| {
-                f.try_with_standard_sample_rate()
-                    .unwrap_or_else(|| f.with_max_sample_rate())
-            })
-            .ok_or(Error::new(ErrorKind::BackendError))
+        sort_default_heuristics(self.supported_input_configs()?)
     }
 
     // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
     // with `SupportedStreamConfigRange::cmp_default_heuristics`.
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
-        if self.supports_output() {
+        if !self.supports_output() {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
 
-        self.supported_output_configs()?
-            .max_by(|a, b| a.cmp_default_heuristics(b))
-            .map(|f| {
-                f.try_with_standard_sample_rate()
-                    .unwrap_or_else(|| f.with_max_sample_rate())
-            })
-            .ok_or(Error::new(ErrorKind::BackendError))
+        sort_default_heuristics(self.supported_output_configs()?)
     }
 
     fn build_input_stream_raw<D, E>(
@@ -401,7 +394,15 @@ fn detect_direction(path: &str) -> DeviceDirection {
     }
 }
 
-pub type Devices = std::vec::IntoIter<Device>;
+fn sort_default_heuristics(configs: SupportedSimplexConfigs) -> Result<SupportedStreamConfig, Error> {
+    configs
+        .max_by(SupportedStreamConfigRange::cmp_default_heuristics)
+        .map(|f| {
+            f.try_with_standard_sample_rate()
+                .unwrap_or_else(|| f.with_max_sample_rate())
+        })
+        .ok_or(Error::new(ErrorKind::BackendError))
+}
 
 /// Calls `SNDCTL_SYSINFO` to get the number of devices, then calls `SNDCTL_AUDIOINFO` for each device to get its name and direction.
 ///
