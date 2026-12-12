@@ -1,4 +1,4 @@
-//! Outputs a continuous 440hz sine wave to the default output device for 3s.
+//! Outputs a continuous 440hz sine wave to the default output device for ~3s.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::Error;
@@ -26,8 +26,8 @@ fn main() -> Result<(), Error> {
                 phase %= 1.0; // prevent float imprecision from endless growth
             }
         },
-        |error| {
-            eprintln!("An error occurred mid stream: {error}")
+        |err| {
+            eprintln!("An error occurred mid stream: {err}")
         },
         None,
     )?;

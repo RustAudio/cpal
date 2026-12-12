@@ -19,8 +19,8 @@ fn main() -> Result<(), cpal::Error> {
 
     let config = device.default_duplex_config()?;
 
-    let input_channels = config.input_channels() as usize;
-    let output_channels = config.output_channels() as usize;
+    let input_channels = config.input_channels as usize;
+    let output_channels = config.output_channels as usize;
     let shared_channels = input_channels.min(output_channels);
 
     let stream = device.build_duplex_stream(
@@ -33,11 +33,16 @@ fn main() -> Result<(), cpal::Error> {
                 rendered[..shared_channels].copy_from_slice(&captured[..shared_channels]);
             }
         },
-        |error| {
-            eprintln!("An error occured mid stream: {error}")
+        |err| {
+            eprintln!("An error occured mid stream: {err}")
         },
         None,
     )?;
+
+    stream.start()?;
+
+    std::thread::sleep(std::time::Duration::from_secs(10));
+    stream.stop(None)?;
 
     Ok(())
 }

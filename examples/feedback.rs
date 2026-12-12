@@ -6,7 +6,6 @@
 //! Uses a delay of `LATENCY_MS` milliseconds in case the default input and output streams are not
 //! precisely synchronised.
 
-use clap::Parser;
 use cpal::{
     CallbackInfo, Device, Error, ErrorKind, HostId, SampleFormat, SizedSample, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
@@ -16,89 +15,8 @@ use ringbuf::{
     traits::{Consumer, Producer, Split},
 };
 
-#[derive(Parser, Debug)]
-#[command(version, about = "CPAL feedback example", long_about = None)]
-struct Opt {
-    /// The input audio device to use
-    #[arg(short, long, value_name = "IN")]
-    input_device: Option<String>,
-
-    /// The output audio device to use
-    #[arg(short, long, value_name = "OUT")]
-    output_device: Option<String>,
-
-    /// Specify the delay between input and output
-    #[arg(short, long, value_name = "DELAY_MS", default_value_t = 150.0)]
-    latency: f32,
-
-    /// Use the JACK host. Requires `--features jack`.
-    #[arg(long, default_value_t = false)]
-    jack: bool,
-
-    /// Use the PulseAudio host. Requires `--features pulseaudio`.
-    #[arg(long, default_value_t = false)]
-    pulseaudio: bool,
-
-    /// Use the ASIO host. Requires `--features asio`.
-    #[arg(long, default_value_t = false)]
-    asio: bool,
-}
-
 fn main() -> anyhow::Result<()> {
-    let opt = Opt::parse();
-
-    // JACK/PulseAudio/ASIO support must be enabled at compile time, and is
-    // only available on some platforms.
-    #[allow(unused_mut, unused_assignments)]
-    let mut jack_host_id: Result<HostId, Error> = Err(ErrorKind::HostUnavailable.into());
-    #[allow(unused_mut, unused_assignments)]
-    let mut pulseaudio_host_id: Result<HostId, Error> = Err(ErrorKind::HostUnavailable.into());
-    #[allow(unused_mut, unused_assignments)]
-    let mut asio_host_id: Result<HostId, Error> = Err(ErrorKind::HostUnavailable.into());
-
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "dragonfly",
-        target_os = "freebsd",
-        target_os = "netbsd"
-    ))]
-    {
-        #[cfg(feature = "jack")]
-        {
-            jack_host_id = Ok(HostId::Jack);
-        }
-
-        #[cfg(feature = "pulseaudio")]
-        {
-            pulseaudio_host_id = Ok(HostId::PulseAudio);
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        #[cfg(feature = "asio")]
-        {
-            asio_host_id = Ok(HostId::Asio);
-        }
-    }
-
-    // Manually check for flags. Can be passed through cargo with -- e.g.
-    // cargo run --release --example beep --features jack -- --jack
-    let host = if opt.jack {
-        jack_host_id
-            .and_then(cpal::host_from_id)
-            .expect("make sure `--features jack` is specified, and the platform is supported")
-    } else if opt.pulseaudio {
-        pulseaudio_host_id
-            .and_then(cpal::host_from_id)
-            .expect("make sure `--features pulseaudio` is specified, and the platform is supported")
-    } else if opt.asio {
-        asio_host_id
-            .and_then(cpal::host_from_id)
-            .expect("make sure `--features asio` is specified, and the platform is supported")
-    } else {
-        cpal::default_host()
-    };
+    let host = cpal::default_host();
 
     // Find devices.
     let input_device = if let Some(device) = opt.input_device {
