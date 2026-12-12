@@ -89,8 +89,8 @@ impl StreamTrait for Stream {
     ///
     /// infallible
     fn stop(&self, timeout: Option<Duration>) -> Result<(), Error> {
-        let state = self.control.stop();
-        if state == StreamState::Stopped {
+        let previous_state = self.control.stop();
+        if previous_state == StreamState::Stopped {
             return Ok(());
         }
 
@@ -101,7 +101,7 @@ impl StreamTrait for Stream {
                 Ok(())
             }
             Mode::Write | Mode::ReadWrite => {
-                if state == StreamState::Paused || timeout == Some(Duration::ZERO) {
+                if previous_state == StreamState::Paused || timeout == Some(Duration::ZERO) {
                     let _ = syscall::ioctl_void_fd(self.control.fd(), syscall::SNDCTL_DSP_RESET);
                     return Ok(());
                 }
@@ -179,26 +179,23 @@ impl Control {
         }
     }
 
-    fn start(&self, trigger_mask: libc::c_int) {
+    fn set_state_then_mask(&self, new_state: StreamState, mask: libc::c_int) {
         let mut state = self.state.lock().unwrap();
-        *state = StreamState::Running;
+        *state = new_state;
         let _ = syscall::ioctl_int_fd(
             self.fd.load(Ordering::Acquire),
             syscall::SNDCTL_DSP_SETTRIGGER,
-            trigger_mask,
+            mask,
         );
         self.cv.notify_all();
     }
 
+    fn start(&self, trigger_mask: libc::c_int) {
+        self.set_state_then_mask(StreamState::Running, trigger_mask)
+    }
+
     fn pause(&self) {
-        let mut state = self.state.lock().unwrap();
-        *state = StreamState::Paused;
-        let _ = syscall::ioctl_int_fd(
-            self.fd.load(Ordering::Acquire),
-            syscall::SNDCTL_DSP_SETTRIGGER,
-            0,
-        );
-        self.cv.notify_all();
+        self.set_state_then_mask(StreamState::Paused, 0)
     }
 
     fn stop(&self) -> StreamState {
