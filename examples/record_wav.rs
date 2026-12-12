@@ -43,8 +43,8 @@ fn main() -> anyhow::Result<()> {
 
     let samples = buffer.lock().unwrap();
     let mut writer = hound::WavWriter::create(PATH, spec)?;
-    for &s in samples.iter() {
-        writer.write_sample(s)?;
+    for sample in samples.iter().copied() {
+        writer.write_sample(sample)?;
     }
     writer.finalize()?;
 
