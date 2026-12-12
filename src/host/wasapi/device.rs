@@ -1406,6 +1406,39 @@ const WAVEFORMATEXTENSIBLE_SAMPLE_FORMATS: [SampleFormat; 5] = [
     SampleFormat::F32,
 ];
 
+/// Speaker positions (`dwChannelMask`) for a stream with `channels` interleaved channels.
+///
+/// ksmedia.h's `KSAUDIO_SPEAKER_*` layouts, which the `windows` bindings don't carry. Unknown
+/// channel counts keep `DIRECTOUT` (no positions), matching the previous behaviour.
+fn speaker_mask_for_channels(channels: u16) -> u32 {
+    const FRONT_LEFT: u32 = 0x1;
+    const FRONT_RIGHT: u32 = 0x2;
+    const FRONT_CENTER: u32 = 0x4;
+    const LOW_FREQUENCY: u32 = 0x8;
+    const BACK_LEFT: u32 = 0x10;
+    const BACK_RIGHT: u32 = 0x20;
+    const SIDE_LEFT: u32 = 0x200;
+    const SIDE_RIGHT: u32 = 0x400;
+
+    match channels {
+        1 => FRONT_CENTER,
+        2 => FRONT_LEFT | FRONT_RIGHT,
+        4 => FRONT_LEFT | FRONT_RIGHT | BACK_LEFT | BACK_RIGHT,
+        6 => FRONT_LEFT | FRONT_RIGHT | FRONT_CENTER | LOW_FREQUENCY | SIDE_LEFT | SIDE_RIGHT,
+        8 => {
+            FRONT_LEFT
+                | FRONT_RIGHT
+                | FRONT_CENTER
+                | LOW_FREQUENCY
+                | BACK_LEFT
+                | BACK_RIGHT
+                | SIDE_LEFT
+                | SIDE_RIGHT
+        }
+        _ => KernelStreaming::KSAUDIO_SPEAKER_DIRECTOUT,
+    }
+}
+
 // Turns a `Format` into a `WAVEFORMATEXTENSIBLE`.
 //
 // Returns `None` if the WAVEFORMATEXTENSIBLE does not support the given format.
@@ -1454,8 +1487,10 @@ fn config_to_waveformatextensible(
     };
 
     // By default CPAL does not care about speaker positions, so pass audio right through.
-    // Exclusive mode negotiation supplies its own mask instead.
-    let channel_mask = channel_mask.unwrap_or(KernelStreaming::KSAUDIO_SPEAKER_DIRECTOUT);
+    // Exclusive mode negotiation supplies its own mask instead. When no mask is given (shared
+    // mode), name the speakers of the usual layouts: an endpoint that routes its input by
+    // position (a headset's virtual 7.1) garbles a DIRECTOUT stream.
+    let channel_mask = channel_mask.unwrap_or_else(|| speaker_mask_for_channels(channels));
 
     let sub_format = match sample_format {
         SampleFormat::U8
@@ -1510,4 +1545,31 @@ fn buffer_size_to_duration(buffer_size: &BufferSize, sample_rate: SampleRate) ->
 
 fn buffer_duration_to_frames(buffer_duration: i64, sample_rate: SampleRate) -> FrameCount {
     ((buffer_duration * sample_rate as i64 * 100 + 500_000_000) / 1_000_000_000) as FrameCount
+}
+
+#[cfg(test)]
+mod tests {
+    use super::speaker_mask_for_channels;
+
+    #[test]
+    fn speaker_mask_matches_channel_count() {
+        for channels in [1u16, 2, 4, 6, 8] {
+            assert_eq!(
+                speaker_mask_for_channels(channels).count_ones(),
+                u32::from(channels),
+                "{channels} channels"
+            );
+        }
+        // Unknown counts stay positionless, as before.
+        assert_eq!(speaker_mask_for_channels(3), 0);
+        assert_eq!(speaker_mask_for_channels(7), 0);
+    }
+
+    #[test]
+    fn speaker_mask_uses_usual_layouts() {
+        // ksmedia.h KSAUDIO_SPEAKER_* values.
+        assert_eq!(speaker_mask_for_channels(2), 0x3); // stereo: FL|FR
+        assert_eq!(speaker_mask_for_channels(6), 0x60F); // 5.1: FL|FR|FC|LFE|SL|SR
+        assert_eq!(speaker_mask_for_channels(8), 0x63F); // 7.1: FL|FR|FC|LFE|BL|BR|SL|SR
+    }
 }
