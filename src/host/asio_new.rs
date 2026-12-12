@@ -147,6 +147,7 @@ impl fmt::Display for Device {
 impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedConfigs;
     type SupportedOutputConfigs = SupportedConfigs;
+    type SupportedLoopbackConfigs = SupportedConfigs;
     type Stream = Stream;
 
     fn description(&self) -> CpalResult<DeviceDescription> {
