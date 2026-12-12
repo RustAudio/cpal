@@ -26,7 +26,7 @@ use std::{
 };
 
 use crate::{
-    BufferSize, CallbackInfo, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
+    BufferSize, CallbackInfo, ChannelCount, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
     FrameCount, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
     traits::StreamTrait,
@@ -289,58 +289,27 @@ pub(super) fn input_loop<D, E>(
         error_callback(e)
     }
 
-    let mut period_bytes = original_period_bytes;
-
-    let mut buf = vec![0u8; period_bytes];
+    let mut buf = vec![0u8; original_period_bytes];
     let mut filled = 0;
 
-    let bytes_per_sec =
-        config.sample_rate as u64 * config.channels as u64 * sample_format.sample_size() as u64;
+    let bytes_per_sec = bps(config.sample_rate, config.channels, sample_format);
 
-    let mut last_seen = initial_default_unit.unwrap_or(-1);
+    let mut last_seen = initial_default_unit;
 
     loop {
         if !ctl.wait_for_start() {
             break;
         }
 
-        if initial_default_unit.is_some() {
-            let current = DEFAULT_UNIT.load(Ordering::Acquire);
-            if current != -1 && last_seen != current {
-                let new_fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Read) {
-                    Ok(new_fd) => new_fd,
-                    Err(e) => {
-                        error_callback(Error::with_message(
-                            ErrorKind::DeviceNotAvailable,
-                            format!("Failed to open the default input device: {e}"),
-                        ));
-                        return;
-                    }
-                };
-
-                match super::stream::configure_simplex(&new_fd, &config, sample_format, true) {
-                    Ok((period_size_bytes, buf_size_frames)) => {
-                        period_bytes = period_size_bytes;
-                        ctl.buffer_size_frames
-                            .store(buf_size_frames, Ordering::Relaxed);
-                        buf = vec![0u8; period_bytes];
-                    }
-                    Err(e) => {
-                        error_callback(Error::with_message(
-                            ErrorKind::StreamInvalidated,
-                            format!(
-                                "Default input device auto-rerouting invalidated the stream: {e}"
-                            ),
-                        ));
-                        return;
-                    }
-                };
-
-                ctl.replace_fd(new_fd.as_raw_fd(), Mode::Read);
-                fd = new_fd;
+        match reroute_if_needed(Mode::Read, &ctl, &config, sample_format, &mut fd, &mut buf, &mut last_seen) {
+            Ok(true) => {
                 filled = 0;
-                last_seen = current;
                 error_callback(Error::new(ErrorKind::DeviceChanged));
+            }
+            Ok(false) => {}
+            Err(e) => {
+                error_callback(e);
+                return;
             }
         }
 
@@ -384,7 +353,7 @@ pub(super) fn input_loop<D, E>(
                     let callback_ts = clock::now();
                     let device_ts = clock::device_timestamp(&fd, callback_ts, bytes_per_sec, true);
 
-                    let samples = period_bytes / sample_format.sample_size();
+                    let samples = buf.len() / sample_format.sample_size();
                     // SAFETY: `buf` is valid for `period_bytes`, and the callback only
                     // borrows it (via `&Data`) for the duration of this call.
                     let data = unsafe {
@@ -442,58 +411,27 @@ pub(super) fn output_loop<D, E>(
         error_callback(e)
     }
 
-    let mut period_bytes = original_period_bytes;
-
-    let mut buf = vec![0u8; period_bytes];
+    let mut buf = vec![0u8; original_period_bytes];
     let mut filled = 0;
 
-    let bytes_per_sec =
-        config.sample_rate as u64 * config.channels as u64 * sample_format.sample_size() as u64;
+    let bytes_per_sec = bps(config.sample_rate, config.channels, sample_format);
 
-    let mut last_seen = initial_default_unit.unwrap_or(-1);
+    let mut last_seen = initial_default_unit;
 
     loop {
         if !ctl.wait_for_start() {
             break;
         }
 
-        if initial_default_unit.is_some() {
-            let current = DEFAULT_UNIT.load(Ordering::Acquire);
-            if current != -1 && last_seen != current {
-                let new_fd = match open_dsp(DEFAULT_DSP_PATH, Mode::Write) {
-                    Ok(new_fd) => new_fd,
-                    Err(e) => {
-                        error_callback(Error::with_message(
-                            ErrorKind::DeviceNotAvailable,
-                            format!("Failed to open the default output device: {e}"),
-                        ));
-                        return;
-                    }
-                };
-
-                match super::stream::configure_simplex(&new_fd, &config, sample_format, false) {
-                    Ok((period_size_bytes, buf_size_frames)) => {
-                        period_bytes = period_size_bytes;
-                        ctl.buffer_size_frames
-                            .store(buf_size_frames, Ordering::Relaxed);
-                        buf = vec![0u8; period_bytes];
-                    }
-                    Err(e) => {
-                        error_callback(Error::with_message(
-                            ErrorKind::StreamInvalidated,
-                            format!(
-                                "Default output device auto-rerouting invalidated the stream: {e}"
-                            ),
-                        ));
-                        return;
-                    }
-                };
-
-                ctl.replace_fd(new_fd.as_raw_fd(), Mode::Write);
-                fd = new_fd;
+        match reroute_if_needed(Mode::Read, &ctl, &config, sample_format, &mut fd, &mut buf, &mut last_seen) {
+            Ok(true) => {
                 filled = 0;
-                last_seen = current;
                 error_callback(Error::new(ErrorKind::DeviceChanged));
+            }
+            Ok(false) => {}
+            Err(e) => {
+                error_callback(e);
+                return;
             }
         }
 
@@ -502,7 +440,7 @@ pub(super) fn output_loop<D, E>(
             let device_ts = clock::device_timestamp(&fd, callback_ts, bytes_per_sec, false);
             fill_equilibrium(&mut buf, sample_format);
 
-            let samples = period_bytes / sample_format.sample_size();
+            let samples = buf.len() / sample_format.sample_size();
             // SAFETY:
             // - `buf` is at least `period_bytes` long, and `samples * sample_size <= period_bytes`,
             //   so the pointer is valid for `samples` samples of `sample_format`.
@@ -599,12 +537,8 @@ pub(super) fn duplex_loop<D, E>(
     let mut in_filled = 0;
     let mut out_buf = vec![0u8; out_period_bytes];
 
-    let input_bytes_per_sec = config.sample_rate as u64
-        * config.input_channels as u64
-        * sample_format.sample_size() as u64;
-    let output_bytes_per_sec = config.sample_rate as u64
-        * config.output_channels as u64
-        * sample_format.sample_size() as u64;
+    let input_bytes_per_sec = bps(config.sample_rate, config.input_channels, sample_format);
+    let output_bytes_per_sec = bps(config.sample_rate, config.output_channels, sample_format);
 
     // Prime the playback ring with one period of silence. Otherwise the first
     // read + callback delays the first write and the device underruns immediately.
@@ -863,6 +797,55 @@ const RATE_TOLERANCE_HZ: c_int = 2;
 
 pub(super) fn rate_close_enough(asked: c_int, got: c_int) -> bool {
     (asked - got).abs() <= RATE_TOLERANCE_HZ
+}
+
+/// Compute the bytes per second (bps) of a given stream configuration
+pub(super) fn bps(sample_rate: SampleRate, channels: ChannelCount, sample_format: SampleFormat) -> u64 {
+    sample_rate as u64 * channels as u64 * sample_format.sample_size() as u64
+}
+
+/// If the default device has changed, move the stream to it, and report back
+fn reroute_if_needed(
+    mode: Mode,
+    ctl: &Control,
+    config: &StreamConfig,
+    sample_format: SampleFormat,
+    fd: &mut File,
+    buf: &mut Vec<u8>,
+    last_seen: &mut Option<i32>, // None means not following the default device, not 'no last check'
+) -> Result<bool, Error> { // Ok(true) -> changed. Ok(false) -> didnt change. Err(e) -> tried to change, failed (fatally)
+    let Some(previous) = *last_seen else {
+        return Ok(false);
+    };
+    let current = DEFAULT_UNIT.load(Ordering::Acquire);
+    if current == -1 || current == previous {
+        return Ok(false);
+    }
+
+    let capture = matches!(mode, Mode::Read); // this is never called with ReadWrite, only simplex
+
+    let new_fd = open_dsp(DEFAULT_DSP_PATH, mode).map_err(|e| {
+        Error::with_message(
+            ErrorKind::DeviceNotAvailable,
+            format!("Failed to open the default device: {e}"),
+        )
+    })?;
+
+    let (period_bytes, buf_size_frames) =
+        super::stream::configure_simplex(&new_fd, config, sample_format, capture).map_err(|e| {
+            Error::with_message(
+                ErrorKind::StreamInvalidated,
+                format!("Default device auto-rerouting invalidated the stream: {e}"),
+            )
+        })?;
+
+    ctl.buffer_size_frames
+        .store(buf_size_frames, Ordering::Relaxed);
+    ctl.replace_fd(new_fd.as_raw_fd(), mode);
+    *fd = new_fd;
+    *buf = vec![0u8; period_bytes];
+    *last_seen = Some(current);
+    Ok(true)
 }
 
 pub(super) fn configure_simplex(
