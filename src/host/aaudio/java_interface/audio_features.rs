@@ -5,9 +5,7 @@ use super::{
     },
 };
 
-/**
- * The Android audio features
- */
+/// The android audio features
 #[derive(Debug, Clone, Copy)]
 pub enum AudioFeature {
     LowLatency,
@@ -31,9 +29,7 @@ impl From<AudioFeature> for &'static str {
 }
 
 impl AudioFeature {
-    /**
-     * Check availability of an audio feature using Android Java API
-     */
+    /// Check availability of an audio feature using Android Java API
     pub fn has(&self) -> Result<bool, String> {
         let context = get_context();
 
