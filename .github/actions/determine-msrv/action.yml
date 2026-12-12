@@ -20,6 +20,10 @@ inputs:
     description: The MSRV for the wasapi-winrt feature (optional, Windows only)
     required: false
     default: ''
+  asio-new-msrv:
+    description: The MSRV for the asio-new feature (optional, Windows only)
+    required: false
+    default: ''
 
 outputs:
   all-features:
@@ -38,6 +42,7 @@ runs:
         PULSEAUDIO_MSRV="${{ inputs.pulseaudio-msrv }}"
         PIPEWIRE_MSRV="${{ inputs.pipewire-msrv }}"
         WASAPI_WINRT_MSRV="${{ inputs.wasapi-winrt-msrv }}"
+        ASIO_NEW_MSRV="${{ inputs.asio-new-msrv }}"
         # Use sort -V to find the maximum version
         VERSIONS="$PLATFORM_MSRV $JACK_MSRV"
         if [ -n "$PULSEAUDIO_MSRV" ]; then
@@ -49,6 +54,9 @@ runs:
         if [ -n "$WASAPI_WINRT_MSRV" ]; then
           VERSIONS="$VERSIONS $WASAPI_WINRT_MSRV"
         fi
+        if [ -n "$ASIO_NEW_MSRV" ]; then
+          VERSIONS="$VERSIONS $ASIO_NEW_MSRV"
+        fi
         MAX_MSRV=$(printf '%s\n' $VERSIONS | sort -V | tail -n1)
         echo "all-features=$MAX_MSRV" >> $GITHUB_OUTPUT
-        echo "Platform MSRV: $PLATFORM_MSRV, JACK MSRV: $JACK_MSRV, PulseAudio MSRV: $PULSEAUDIO_MSRV, PIPEWIRE_MSRV: $PIPEWIRE_MSRV, WASAPI-winrt MSRV: $WASAPI_WINRT_MSRV, Using for --all-features: $MAX_MSRV"
+        echo "Platform MSRV: $PLATFORM_MSRV, JACK MSRV: $JACK_MSRV, PulseAudio MSRV: $PULSEAUDIO_MSRV, PIPEWIRE_MSRV: $PIPEWIRE_MSRV, WASAPI-winrt MSRV: $WASAPI_WINRT_MSRV, ASIO-new MSRV: $ASIO_NEW_MSRV, Using for --all-features: $MAX_MSRV"
