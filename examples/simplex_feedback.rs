@@ -1,4 +1,4 @@
-//! Feeds back the input stream directly into the output stream.
+//! Feeds the default input device back into the default output device.
 //!
 //! Assumes that the input and output devices can use the same stream configuration and share a
 //! sample format.
@@ -15,32 +15,18 @@ use ringbuf::{
     traits::{Consumer, Producer, Split},
 };
 
-fn main() -> anyhow::Result<()> {
+const LATENCY_MS: f32 = 10.0;
+
+fn main() -> Result<(), cpal::Error> {
     let host = cpal::default_host();
 
-    // Find devices.
-    let input_device = if let Some(device) = opt.input_device {
-        let id = &device.parse().expect("failed to parse input device id");
-        host.device_by_id(id)
-    } else {
-        host.default_input_device()
-    }
-    .expect("failed to find input device");
-
-    let output_device = if let Some(device) = opt.output_device {
-        let id = &device.parse().expect("failed to parse output device id");
-        host.device_by_id(id)
-    } else {
-        host.default_output_device()
-    }
-    .expect("failed to find output device");
-
-    println!("Using input device: \"{}\"", input_device.id()?);
-    println!("Using output device: \"{}\"", output_device.id()?);
+    let input_device = host.default_input_device().expect("No default input device");
+    let output_device = host.default_output_device().expect("No default output device");
 
     // We'll try and use the same configuration between streams to keep it simple.
     let input_config = input_device.default_input_config()?;
     let output_config = output_device.default_output_config()?;
+
     assert_eq!(
         input_config.sample_format(),
         output_config.sample_format(),
@@ -167,8 +153,8 @@ where
     // Run for 10 seconds before closing.
     println!("Playing for 10 seconds...");
     std::thread::sleep(std::time::Duration::from_secs(10));
-    drop(input_stream);
-    drop(output_stream);
+    input_stream.stop(None);
+    output_stream.stop(None);
     println!("Done!");
     Ok(())
 }

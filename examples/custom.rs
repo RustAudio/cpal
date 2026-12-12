@@ -9,9 +9,9 @@ use std::{
 
 use cpal::{
     CallbackInfo, ChannelCount, Data, Device, DeviceDescription, DeviceDescriptionBuilder,
-    DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, Stream, StreamConfig,
-    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedDuplexStreamConfigRange,
-    SupportedStreamConfig, SupportedStreamConfigRange,
+    DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, SampleRate,
+    Stream, StreamConfig, StreamInstant, StreamTimestamp, SupportedBufferSize,
+    SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -39,6 +39,7 @@ struct StreamControls {
 
 const CHANNEL_COUNT: ChannelCount = 2;
 const BUFFER_SIZE: FrameCount = 4096;
+const SAMPLE_RATE: SampleRate = 48_000;
 
 impl HostTrait for MyHost {
     type Device = MyDevice;
@@ -89,8 +90,8 @@ impl DeviceTrait for MyDevice {
     fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Ok(std::iter::once(SupportedStreamConfigRange::new(
             CHANNEL_COUNT,
-            44100,
-            44100,
+            SAMPLE_RATE,
+            SAMPLE_RATE,
             SupportedBufferSize::Range {
                 min: BUFFER_SIZE,
                 max: BUFFER_SIZE,
@@ -106,7 +107,7 @@ impl DeviceTrait for MyDevice {
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         Ok(SupportedStreamConfig::new(
             CHANNEL_COUNT,
-            44100,
+            SAMPLE_RATE,
             SupportedBufferSize::Range {
                 min: BUFFER_SIZE,
                 max: BUFFER_SIZE,
@@ -157,7 +158,7 @@ impl DeviceTrait for MyDevice {
             let mut buffer = [0.0_f32; BUFFER_SIZE as usize * CHANNEL_COUNT as usize];
             while !thread_controls.exit.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs_f32(
-                    buffer.len() as f32 / 44100.0,
+                    buffer.len() as f32 / SAMPLE_RATE,
                 ));
                 // continue if paused
                 if thread_controls.pause.load(Ordering::Relaxed) {
@@ -235,148 +236,19 @@ impl Drop for MyStream {
     }
 }
 
-fn main() {
+fn main() -> Result<(), cpal::Error> {
     let custom_host = cpal::platform::CustomHost::from_host(MyHost);
     // alternatively, use cpal::platform::CustomDevice and skip enumerating devices
     let host = cpal::Host::from(custom_host); // this host can be passed to rodio or any other crate that uses cpal
 
-    let device = host.default_output_device().unwrap();
-    let config = device.default_output_config().unwrap();
+    let device = host.default_output_device()?;
+    let config = device.default_output_config()?;
 
-    let stream = make_stream(&device, config.into()).unwrap();
-    stream.start().unwrap();
+    let stream = make_stream(&device, config.into())?;
+    stream.start()?;
+
     std::thread::sleep(std::time::Duration::from_millis(4000));
-}
+    stream.stop(None)?;
 
-// rest of this example is mostly based off of synth_tones.rs
-
-pub enum Waveform {
-    Sine,
-    Square,
-    Saw,
-    Triangle,
-}
-
-pub struct Oscillator {
-    pub sample_rate: f32,
-    pub waveform: Waveform,
-    pub current_sample_index: f32,
-    pub frequency_hz: f32,
-}
-
-impl Oscillator {
-    fn advance_sample(&mut self) {
-        self.current_sample_index = (self.current_sample_index + 1.0) % self.sample_rate;
-    }
-
-    fn set_waveform(&mut self, waveform: Waveform) {
-        self.waveform = waveform;
-    }
-
-    fn calculate_sine_output_from_freq(&self, freq: f32) -> f32 {
-        let two_pi = 2.0 * std::f32::consts::PI;
-        (self.current_sample_index * freq * two_pi / self.sample_rate).sin()
-    }
-
-    fn is_multiple_of_freq_above_nyquist(&self, multiple: f32) -> bool {
-        self.frequency_hz * multiple > self.sample_rate / 2.0
-    }
-
-    fn sine_wave(&mut self) -> f32 {
-        self.advance_sample();
-        self.calculate_sine_output_from_freq(self.frequency_hz)
-    }
-
-    fn generative_waveform(&mut self, harmonic_index_increment: i32, gain_exponent: f32) -> f32 {
-        self.advance_sample();
-        let mut output = 0.0;
-        let mut i = 1;
-        while !self.is_multiple_of_freq_above_nyquist(i as f32) {
-            let gain = 1.0 / (i as f32).powf(gain_exponent);
-            output += gain * self.calculate_sine_output_from_freq(self.frequency_hz * i as f32);
-            i += harmonic_index_increment;
-        }
-        output
-    }
-
-    fn square_wave(&mut self) -> f32 {
-        self.generative_waveform(2, 1.0)
-    }
-
-    fn saw_wave(&mut self) -> f32 {
-        self.generative_waveform(1, 1.0)
-    }
-
-    fn triangle_wave(&mut self) -> f32 {
-        self.generative_waveform(2, 2.0)
-    }
-
-    fn tick(&mut self) -> f32 {
-        match self.waveform {
-            Waveform::Sine => self.sine_wave(),
-            Waveform::Square => self.square_wave(),
-            Waveform::Saw => self.saw_wave(),
-            Waveform::Triangle => self.triangle_wave(),
-        }
-    }
-}
-
-pub fn make_stream(device: &Device, config: StreamConfig) -> Result<Stream, anyhow::Error> {
-    let num_channels = config.channels as usize;
-    let mut oscillator = Oscillator {
-        waveform: Waveform::Sine,
-        sample_rate: config.sample_rate as f32,
-        current_sample_index: 0.0,
-        frequency_hz: 440.0,
-    };
-    let err_fn = |err: Error| match err.kind() {
-        ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {
-            eprintln!("{err}")
-        }
-        _ => eprintln!("Stream error: {err}"),
-    };
-
-    let time_at_start = std::time::Instant::now();
-    println!("Time at start: {time_at_start:?}");
-
-    let stream = device.build_output_stream(
-        config,
-        move |output: &mut [f32], _: &CallbackInfo| {
-            // for 0-1s play sine, 1-2s play square, 2-3s play saw, 3-4s play triangle_wave
-            let time_since_start = Instant::now().duration_since(time_at_start).as_secs_f32();
-            if time_since_start < 1.0 {
-                oscillator.set_waveform(Waveform::Sine);
-            } else if time_since_start < 2.0 {
-                oscillator.set_waveform(Waveform::Triangle);
-            } else if time_since_start < 3.0 {
-                oscillator.set_waveform(Waveform::Square);
-            } else if time_since_start < 4.0 {
-                oscillator.set_waveform(Waveform::Saw);
-            } else {
-                oscillator.set_waveform(Waveform::Sine);
-            }
-            process_frame(output, &mut oscillator, num_channels)
-        },
-        err_fn,
-        None,
-    )?;
-
-    Ok(stream)
-}
-
-fn process_frame<SampleType>(
-    output: &mut [SampleType],
-    oscillator: &mut Oscillator,
-    num_channels: usize,
-) where
-    SampleType: Sample + FromSample<f32>,
-{
-    for frame in output.chunks_mut(num_channels) {
-        let value: SampleType = SampleType::from_sample(oscillator.tick());
-
-        // copy the same value to all channels
-        for sample in frame.iter_mut() {
-            *sample = value;
-        }
-    }
+    Ok(())
 }

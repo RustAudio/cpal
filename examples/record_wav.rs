@@ -1,12 +1,9 @@
 //! Records ~3s from the default input device to `recorded.wav`.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use std::{sync::mpsc, thread, time::Duration};
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/recorded.wav");
-
-use anyhow::Context;
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::{sync::mpsc, thread, time::Duration};
 
 fn main() -> anyhow::Result<()> {
     let device = cpal::default_host()
@@ -26,7 +23,7 @@ fn main() -> anyhow::Result<()> {
 
     let stream = device.build_input_stream(
         config.into(),
-        move |data: &[f32], _: &_| {
+        move |data: &[f32], _info| {
             tx.send(data.to_vec()).ok();
         },
         |err| {
@@ -37,7 +34,7 @@ fn main() -> anyhow::Result<()> {
 
     stream.play()?;
     thread::sleep(Duration::from_secs(3));
-    drop(stream); // stops recording
+    stream.stop(None)?;
 
     let mut writer = hound::WavWriter::create(PATH, spec)?;
     for sample in rx.try_iter().flatten() {
