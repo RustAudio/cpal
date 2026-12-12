@@ -8,9 +8,9 @@ use std::{
 };
 
 use cpal::{
-    CallbackInfo, ChannelCount, Data, Device, DeviceDescription, DeviceDescriptionBuilder,
-    DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, SampleRate,
-    Stream, StreamConfig, StreamInstant, StreamTimestamp, SupportedBufferSize,
+    CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
+    DeviceId, Error, ErrorKind, FrameCount, SampleFormat, SampleRate,
+    StreamConfig, StreamInstant, StreamTimestamp, SupportedBufferSize,
     SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
@@ -158,7 +158,7 @@ impl DeviceTrait for MyDevice {
             let mut buffer = [0.0_f32; BUFFER_SIZE as usize * CHANNEL_COUNT as usize];
             while !thread_controls.exit.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs_f32(
-                    buffer.len() as f32 / SAMPLE_RATE,
+                    buffer.len() as f32 / SAMPLE_RATE as f32,
                 ));
                 // continue if paused
                 if thread_controls.pause.load(Ordering::Relaxed) {
@@ -241,10 +241,20 @@ fn main() -> Result<(), cpal::Error> {
     // alternatively, use cpal::platform::CustomDevice and skip enumerating devices
     let host = cpal::Host::from(custom_host); // this host can be passed to rodio or any other crate that uses cpal
 
-    let device = host.default_output_device()?;
+    let device = host.default_output_device().unwrap();
     let config = device.default_output_config()?;
 
-    let stream = make_stream(&device, config.into())?;
+    let stream = device.build_output_stream(
+        config.into(),
+        |_data: &mut [f32], _info| {
+            // the user-supplied would write audio samples to `data` here
+        },
+        |err| {
+            eprintln!("An error occured mid stream: {err}")
+        },
+        None
+    )?;
+
     stream.start()?;
 
     std::thread::sleep(std::time::Duration::from_secs(3));
