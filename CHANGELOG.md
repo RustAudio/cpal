@@ -90,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **WASAPI**: Fix a memory leak when enumerating devices.
 - **WASAPI**: Streams built with the `realtime` feature no longer leak an MMCSS registration when their audio thread exits.
 - **WASAPI**: Loopback capture no longer reports an xrun on its first callback after `.start()`.
+- **WebAudio**: Output no longer plays at double speed after the main thread stalls; the stream resynchronises to the context clock instead.
 
 ## [0.18.2] - 2026-08-16
 
