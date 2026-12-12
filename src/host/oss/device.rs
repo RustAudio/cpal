@@ -90,6 +90,59 @@ impl Device {
             .map(|r| r.into_iter())
             .map_err(error_from_io)
     }
+
+    fn build_simplex_stream_raw<F>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        mode: Mode,
+        timeout: Option<std::time::Duration>,
+        spawner: F,
+    ) -> Result<super::Stream, Error>
+    where
+        F: FnOnce(File, Arc<Control>, usize, StreamConfig, Option<i32>) + Send + 'static,
+    {
+        validate_stream_config(&config)?;
+        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
+            default::start_monitor()?;
+            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
+        } else {
+            None
+        };
+
+        let is_input = matches!(mode, Mode::Read); // this method is only called with Read or Write, never duplex
+        let dir_label = if is_input {
+            "in"
+        } else {
+            "out"
+        };
+
+        // Open and configure first, before dispatching to the worker thread, so errors can be returned here
+        let fd = blocking_open_dsp(&self.path, mode, timeout)?;
+        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, is_input)?;
+
+        let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
+        let worker_ctl = control.clone();
+
+        let worker = std::thread::Builder::new()
+            .name(format!("cpal_oss_{dir_label}"))
+            .spawn(move || spawner(fd, worker_ctl, period_bytes, config, initial_default_unit))
+            .map_err(|e| {
+                Error::with_message(
+                    ErrorKind::ResourceExhausted,
+                    format!("Failed to create OSS {dir_label}put worker thread: {e}"),
+                )
+            })?;
+
+        Ok(super::Stream {
+            control,
+            worker: Some(worker),
+            direction: mode,
+        })
+    }
 }
 
 impl DeviceTrait for Device {
@@ -197,51 +250,24 @@ impl DeviceTrait for Device {
         D: FnMut(&Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static,
     {
-        validate_stream_config(&config)?;
-        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
-            default::start_monitor()?;
-            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
-        } else {
-            None
-        };
-
-        // Open and configure first, before dispatching to the worker thread, so errors can be returned here
-        let fd = blocking_open_dsp(&self.path, Mode::Read, timeout)?;
-        let (period_bytes, buf_size) =
-            stream::configure_simplex(&fd, &config, sample_format, true)?;
-
-        let control = Arc::new(Control::new(buf_size));
-        let fd_id = fd.as_raw_fd();
-        control.set_fd(fd_id);
-        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
-        let worker_ctl = control.clone();
-
-        let worker = std::thread::Builder::new()
-            .name("cpal_oss_in".into())
-            .spawn(move || {
+        self.build_simplex_stream_raw(
+            config,
+            sample_format,
+            Mode::Read,
+            timeout,
+            move |fd, control, period_bytes, config, default_unit| {
                 stream::input_loop(
                     fd,
-                    worker_ctl,
+                    control,
                     period_bytes,
                     data_callback,
                     error_callback,
                     sample_format,
                     config,
-                    initial_default_unit,
-                );
-            })
-            .map_err(|e| {
-                Error::with_message(
-                    ErrorKind::ResourceExhausted,
-                    format!("Failed to create OSS input worker thread: {e}"),
+                    default_unit,
                 )
-            })?;
-
-        Ok(super::Stream {
-            control,
-            worker: Some(worker),
-            direction: Mode::Read,
-        })
+            },
+        )
     }
 
     fn build_output_stream_raw<D, E>(
@@ -256,51 +282,24 @@ impl DeviceTrait for Device {
         D: FnMut(&mut Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static,
     {
-        validate_stream_config(&config)?;
-        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
-            default::start_monitor()?;
-            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
-        } else {
-            None
-        };
-
-        // Open and configure first, before dispatching to the worker thread, so errors can be returned here
-        let fd = blocking_open_dsp(&self.path, Mode::Write, timeout)?;
-        let (period_bytes, buf_size) =
-            stream::configure_simplex(&fd, &config, sample_format, false)?;
-
-        let control = Arc::new(Control::new(buf_size));
-        let fd_id = fd.as_raw_fd();
-        control.set_fd(fd_id);
-        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
-        let worker_ctl = control.clone();
-
-        let worker = std::thread::Builder::new()
-            .name("cpal_oss_out".into())
-            .spawn(move || {
+        self.build_simplex_stream_raw(
+            config,
+            sample_format,
+            Mode::Write,
+            timeout,
+            move |fd, control, period_bytes, config, default_unit| {
                 stream::output_loop(
                     fd,
-                    worker_ctl,
+                    control,
                     period_bytes,
                     data_callback,
                     error_callback,
                     sample_format,
                     config,
-                    initial_default_unit,
-                );
-            })
-            .map_err(|e| {
-                Error::with_message(
-                    ErrorKind::ResourceExhausted,
-                    format!("Failed to create OSS output worker thread: {e}"),
+                    default_unit,
                 )
-            })?;
-
-        Ok(super::Stream {
-            control,
-            worker: Some(worker),
-            direction: Mode::Write,
-        })
+            },
+        )
     }
 
     // [NOTE]: OSS duplex streams must have the same input and output sample format,
