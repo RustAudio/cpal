@@ -710,9 +710,10 @@ impl DeviceTrait for Device {
                             let time_at_start_of_buffer = time_handle
                                 .read()
                                 .expect("Unable to get a read lock on the time cursor");
-                            // Synchronise first buffer as necessary (eg. keep the time value
-                            // referenced to the context clock).
-                            if *time_at_start_of_buffer > 0.0 {
+                            // Synchronise to the context clock on the first buffer, and whenever
+                            // the cursor has fallen behind it (e.g. after a main-thread stall):
+                            // buffers scheduled in the past would start immediately and overlap.
+                            if *time_at_start_of_buffer > now {
                                 *time_at_start_of_buffer
                             } else {
                                 // Schedule the first buffer far enough ahead for the browser's
