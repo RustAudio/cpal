@@ -154,7 +154,7 @@ fn to_cfstring(cstr: &'static CStr) -> CFRetained<CFString> {
         CFString::with_c_string(
             kCFAllocatorDefault,
             cstr.as_ptr(),
-            0x08000100, /* UTF8 */
+            0x08000100, // UTF8
         )
     }
     .unwrap()
