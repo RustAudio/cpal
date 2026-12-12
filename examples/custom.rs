@@ -247,7 +247,7 @@ fn main() -> Result<(), cpal::Error> {
     let stream = make_stream(&device, config.into())?;
     stream.start()?;
 
-    std::thread::sleep(std::time::Duration::from_millis(4000));
+    std::thread::sleep(std::time::Duration::from_secs(3));
     stream.stop(None)?;
 
     Ok(())

@@ -263,9 +263,6 @@ name = "record_wav"
 name = "duplex_feedback"
 
 [[example]]
-name = "simplex_feedback"
-
-[[example]]
 name = "enumerate"
 
 [[example]]

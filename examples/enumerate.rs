@@ -6,95 +6,60 @@
 //! - Retrieving device IDs for persistent identification
 //! - Getting device descriptions with metadata
 //! - Listing supported input and output stream configurations
-//!
-//! Run with: `cargo run --example enumerate`
-
-extern crate anyhow;
-extern crate cpal;
 
 use cpal::traits::{DeviceTrait, HostTrait};
 
-fn main() -> Result<(), anyhow::Error> {
+fn main() -> Result<(), cpal::Error> {
     // To print raw ALSA errors to stderr during enumeration, comment out the line below:
     #[cfg(target_os = "linux")]
-    let _silence_alsa_errors = alsa::Output::local_error_handler()?;
+    let _silence_alsa_errors = alsa::Output::local_error_handler().expect("Failed to supress errors");
 
     println!("Supported hosts:\n  {:?}", cpal::ALL_HOSTS);
-    let available_hosts = cpal::available_hosts();
-    println!("Available hosts:\n  {available_hosts:?}");
+    println!("Available hosts:\n  {:?}\n", cpal::available_hosts());
 
-    for host_id in available_hosts {
-        println!("{}", host_id.name());
+    for host_id in cpal::available_hosts() {
         let host = cpal::host_from_id(host_id)?;
+        println!("Host: {}", host_id.name());
 
-        let default_in = host
-            .default_input_device()
-            .map(|dev| dev.id().unwrap())
-            .map(|id| id.to_string());
-        let default_out = host
-            .default_output_device()
-            .map(|dev| dev.id().unwrap())
-            .map(|id| id.to_string());
-        println!("  Default Input Device:\n    {default_in:?}");
-        println!("  Default Output Device:\n    {default_out:?}");
+        let default_in = host.default_input_device().and_then(|d| d.id().ok());
+        let default_out = host.default_output_device().and_then(|d| d.id().ok());
+        println!("  default input:  {default_in:?}");
+        println!("  default output: {default_out:?}");
 
-        let devices = host.devices()?;
-        println!("  Devices: ");
-        for (device_index, device) in devices.enumerate() {
-            let id = device
-                .id()
-                .map_or("Unknown ID".to_string(), |id| id.to_string());
-            if let Ok(desc) = device.description() {
-                println!("  {}. {id} ({desc})", device_index + 1);
-            } else {
-                println!("  {}. {id}", device_index + 1);
-            }
-
-            // Input configs
-            if let Ok(conf) = device.default_input_config() {
-                println!("    Default input stream config:\n      {conf:?}");
-            }
-            let input_configs = match device.supported_input_configs() {
-                Ok(f) => f.collect(),
-                Err(e) => {
-                    println!("    Error getting supported input configs: {e:?}");
-                    Vec::new()
-                }
-            };
-            if !input_configs.is_empty() {
-                println!("    All supported input stream configs:");
-                for (config_index, config) in input_configs.into_iter().enumerate() {
-                    println!(
-                        "      {}.{}. {config:?}",
-                        device_index + 1,
-                        config_index + 1,
-                    );
-                }
-            }
-
-            // Output configs
-            if let Ok(conf) = device.default_output_config() {
-                println!("    Default output stream config:\n      {conf:?}");
-            }
-            let output_configs = match device.supported_output_configs() {
-                Ok(f) => f.collect(),
-                Err(e) => {
-                    println!("    Error getting supported output configs: {e:?}");
-                    Vec::new()
-                }
-            };
-            if !output_configs.is_empty() {
-                println!("    All supported output stream configs:");
-                for (config_index, config) in output_configs.into_iter().enumerate() {
-                    println!(
-                        "      {}.{}. {config:?}",
-                        device_index + 1,
-                        config_index + 1,
-                    );
-                }
-            }
+        for (i, device) in host.devices()?.enumerate() {
+            println!("  device {}", i + 1);
+            print_device(&device);
         }
     }
 
     Ok(())
+}
+
+fn print_device(device: &cpal::Device) {
+    let id = device.id().map_or("unknown id".into(), |id| id.to_string());
+
+    match device.description() {
+        Ok(desc) => println!("    {id} ({desc})"),
+        Err(_) => println!("    {id}"),
+    }
+
+    if let Ok(cfg) = device.default_input_config() {
+        println!("    default input:  {cfg:?}");
+    }
+    if let Ok(configs) = device.supported_input_configs() {
+        println!("    input configs:");
+        for config in configs {
+            println!("      {config:?}")
+        }
+    }
+
+    if let Ok(cfg) = device.default_output_config() {
+        println!("    default output: {cfg:?}");
+    }
+    if let Ok(configs) = device.supported_output_configs() {
+        println!("    output configs:");
+        for config in configs {
+            println!("      {config:?}")
+        }
+    }
 }
