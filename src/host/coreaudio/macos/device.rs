@@ -1,5 +1,6 @@
 use std::{
     fmt,
+    mem::ManuallyDrop,
     ptr::{NonNull, null},
     sync::{
         Arc, Mutex,
@@ -37,7 +38,8 @@ use objc2_core_audio::{
     kAudioObjectPropertyScopeOutput,
 };
 use objc2_core_audio_types::{
-    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioValueRange,
+    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp, AudioTimeStampFlags,
+    AudioValueRange,
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
@@ -52,9 +54,9 @@ use super::{
 };
 use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
-    DeviceId, Error, ErrorKind, FrameCount, InterfaceType, ResultExt, SampleFormat, SampleRate,
-    StreamConfig, StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange,
+    DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, FrameCount, InterfaceType,
+    ResultExt, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
+    SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     host::{
         ErrorCallbackArc,
         coreaudio::macos::{StreamInner, loopback::LoopbackDevice},
@@ -104,7 +106,9 @@ fn audio_unit_from_device(
     }
 }
 
-fn get_io_buffer_frame_size_range(device_id: AudioDeviceID) -> Result<SupportedBufferSize, Error> {
+pub(super) fn get_io_buffer_frame_size_range(
+    device_id: AudioDeviceID,
+) -> Result<SupportedBufferSize, Error> {
     let property_address = AudioObjectPropertyAddress {
         mSelector: kAudioDevicePropertyBufferFrameSizeRange,
         mScope: kAudioObjectPropertyScopeGlobal,
@@ -115,6 +119,97 @@ fn get_io_buffer_frame_size_range(device_id: AudioDeviceID) -> Result<SupportedB
     Ok(SupportedBufferSize::Range {
         min: range.mMinimum as u32,
         max: range.mMaximum as u32,
+    })
+}
+
+/// Detects frames lost between I/O cycles, to report as an xrun.
+///
+/// Each cycle must start on the device sample clock where the previous one ended. CoreAudio skips
+/// frames when it restarts I/O after a buffer-size change, and the processor-overload
+/// notification does not report that. A loss stays pending until taken, so a cycle that delivers
+/// nothing passes it on to the next one that does.
+pub(super) struct DropoutTracker {
+    /// Expected start of the next cycle; `None` when there is nothing to compare against.
+    next: Option<f64>,
+    /// Set by `Stream::start`.
+    reset: Arc<AtomicBool>,
+    lost: bool,
+}
+
+impl DropoutTracker {
+    pub(super) fn new(reset: Arc<AtomicBool>) -> Self {
+        Self {
+            next: None,
+            reset,
+            lost: false,
+        }
+    }
+
+    pub(super) fn observe(&mut self, timestamp: &AudioTimeStamp, frames: usize) {
+        if self.reset.swap(false, Ordering::Relaxed) {
+            self.next = None;
+        }
+        if !timestamp
+            .mFlags
+            .contains(AudioTimeStampFlags::SampleTimeValid)
+        {
+            self.next = None;
+            return;
+        }
+        let start = timestamp.mSampleTime;
+        // Sub-frame differences are rounding, not loss.
+        if self
+            .next
+            .is_some_and(|expected| (start - expected).abs() >= 1.0)
+        {
+            self.lost = true;
+        }
+        self.next = Some(start + frames as f64);
+    }
+
+    /// For a cycle the callback could not deliver.
+    pub(super) fn mark_lost(&mut self) {
+        self.lost = true;
+    }
+
+    pub(super) fn take_lost(&mut self) -> bool {
+        std::mem::take(&mut self.lost)
+    }
+}
+
+/// `callback - delay`, or `callback` and a reported error if the latency is impossibly large.
+pub(super) fn estimate_capture_instant(
+    callback: StreamInstant,
+    delay: Duration,
+    error_callback: &ErrorCallbackArc,
+) -> StreamInstant {
+    callback.checked_sub(delay).unwrap_or_else(|| {
+        let _ = try_emit_error(
+            error_callback,
+            Error::with_message(
+                ErrorKind::BackendError,
+                "timestamp underflow computing capture instant",
+            ),
+        );
+        callback
+    })
+}
+
+/// `callback + delay`, or `callback` and a reported error if the latency is impossibly large.
+pub(super) fn estimate_playback_instant(
+    callback: StreamInstant,
+    delay: Duration,
+    error_callback: &ErrorCallbackArc,
+) -> StreamInstant {
+    callback.checked_add(delay).unwrap_or_else(|| {
+        let _ = try_emit_error(
+            error_callback,
+            Error::with_message(
+                ErrorKind::BackendError,
+                "timestamp overflow computing playback instant",
+            ),
+        );
+        callback
     })
 }
 
@@ -223,6 +318,36 @@ impl DeviceTrait for Device {
             self,
             config,
             sample_format,
+            data_callback,
+            error_callback,
+            timeout,
+        )
+    }
+
+    fn supports_duplex(&self) -> bool {
+        // One HALOutput unit drives both directions from one clock. Aggregate devices qualify
+        // too: CoreAudio drift-corrects their sub-devices (on by default in Audio MIDI Setup).
+        self.supports_input() && self.supports_output()
+    }
+
+    fn build_duplex_stream_raw<D, E>(
+        &self,
+        config: DuplexStreamConfig,
+        input_sample_format: SampleFormat,
+        output_sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        Device::build_duplex_stream_raw(
+            self,
+            config,
+            input_sample_format,
+            output_sample_format,
             data_callback,
             error_callback,
             timeout,
@@ -738,6 +863,8 @@ impl Device {
         let callback_latency_frames = latency_frames.clone();
         let draining = Arc::new(AtomicBool::new(false));
         let draining_input = draining.clone();
+        let clock_reset = Arc::new(AtomicBool::new(false));
+        let mut dropouts = DropoutTracker::new(clock_reset.clone());
 
         type Args = render_callback::Args<data::Raw>;
         audio_unit.set_input_callback(move |args: Args| unsafe {
@@ -754,9 +881,12 @@ impl Device {
             let len = data_byte_size as usize / bytes_per_channel;
             let data = Data::from_parts(data, len, sample_format);
 
+            dropouts.observe(&args.time_stamp, args.num_frames);
+
             if !draining_input.load(Ordering::Relaxed) {
                 let callback = match host_time_to_stream_instant(args.time_stamp.mHostTime) {
                     Err(err) => {
+                        dropouts.mark_lost();
                         let _ = try_emit_error(&error_callback, err);
                         return Err(());
                     }
@@ -774,7 +904,7 @@ impl Device {
                     callback,
                     device: capture,
                 };
-                let xrun = pending_xrun.swap(false, Ordering::Relaxed);
+                let xrun = pending_xrun.swap(false, Ordering::Relaxed) | dropouts.take_lost();
                 data_callback(&data, &CallbackInfo { timestamp, xrun });
             }
             Ok(())
@@ -786,9 +916,10 @@ impl Device {
 
         let inner_arc = Arc::new(Mutex::new(StreamInner {
             playing: false,
-            audio_unit,
+            audio_unit: ManuallyDrop::new(audio_unit),
             _device_id: self.audio_device_id,
             _loopback_device: loopback_aggregate,
+            duplex_callback_ptr: None,
         }));
         let weak_inner = Arc::downgrade(&inner_arc);
         let monitor: Box<dyn Monitor> = Box::new(DisconnectManager::new(
@@ -805,6 +936,7 @@ impl Device {
             draining,
             Arc::new(AtomicUsize::new(0)),
             sample_rate,
+            clock_reset,
         );
         stream.signal_ready();
         Ok(stream)
@@ -888,6 +1020,8 @@ impl Device {
         let draining = Arc::new(AtomicBool::new(false));
         let draining_render = draining.clone();
         let drain_frames = latency_frames.clone();
+        let clock_reset = Arc::new(AtomicBool::new(false));
+        let mut dropouts = DropoutTracker::new(clock_reset.clone());
 
         type Args = render_callback::Args<data::Raw>;
         audio_unit.set_render_callback(move |args: Args| unsafe {
@@ -906,6 +1040,8 @@ impl Device {
             let bytes = std::slice::from_raw_parts_mut(data as *mut u8, data_byte_size as usize);
             fill_equilibrium(bytes, sample_format);
 
+            dropouts.observe(&args.time_stamp, args.num_frames);
+
             if draining_render.load(Ordering::Relaxed) {
                 return Ok(());
             }
@@ -914,6 +1050,7 @@ impl Device {
 
             let callback = match host_time_to_stream_instant(args.time_stamp.mHostTime) {
                 Err(err) => {
+                    dropouts.mark_lost();
                     let _ = try_emit_error(&error_callback_for_render, err);
                     return Err(());
                 }
@@ -931,7 +1068,7 @@ impl Device {
                 callback,
                 device: playback,
             };
-            let xrun = pending_xrun.swap(false, Ordering::Relaxed);
+            let xrun = pending_xrun.swap(false, Ordering::Relaxed) | dropouts.take_lost();
 
             let info = CallbackInfo { timestamp, xrun };
             data_callback(&mut data, &info);
@@ -944,9 +1081,10 @@ impl Device {
 
         let inner_arc = Arc::new(Mutex::new(StreamInner {
             playing: false,
-            audio_unit,
+            audio_unit: ManuallyDrop::new(audio_unit),
             _device_id: self.audio_device_id,
             _loopback_device: None,
+            duplex_callback_ptr: None,
         }));
         let weak_inner = Arc::downgrade(&inner_arc);
         let monitor: Box<dyn Monitor> = if matches!(mode, AudioUnitMode::DefaultOutput) {
@@ -967,7 +1105,14 @@ impl Device {
                 pending_xrun_overload,
             )?)
         };
-        let stream = Stream::new(inner_arc, monitor, draining, drain_frames, sample_rate);
+        let stream = Stream::new(
+            inner_arc,
+            monitor,
+            draining,
+            drain_frames,
+            sample_rate,
+            clock_reset,
+        );
         stream.signal_ready();
         Ok(stream)
     }
