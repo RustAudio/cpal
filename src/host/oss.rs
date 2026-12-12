@@ -10,7 +10,7 @@ use crate::{
     traits::{DeviceTrait, HostTrait},
 };
 
-pub use self::device::{Device, Devices};
+pub use self::device::{Device, Devices, devices};
 pub use self::stream::Stream;
 
 mod clock;
@@ -54,7 +54,7 @@ impl HostTrait for Host {
     }
 
     fn devices(&self) -> Result<Self::Devices, Error> {
-        Devices::new()
+        devices()
     }
 
     fn device_by_id(&self, id: &DeviceId) -> Option<Self::Device> {

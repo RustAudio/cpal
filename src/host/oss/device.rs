@@ -7,7 +7,6 @@ use std::{
     io,
     os::fd::AsRawFd,
     sync::{Arc, atomic::Ordering},
-    vec,
 };
 
 use crate::{
@@ -402,59 +401,41 @@ fn detect_direction(path: &str) -> DeviceDirection {
     }
 }
 
-pub struct Devices {
-    inner: vec::IntoIter<Device>,
-}
+pub type Devices = std::vec::IntoIter<Device>;
 
-impl Devices {
-    /// Calls `SNDCTL_SYSINFO` to get the number of devices, then calls `SNDCTL_AUDIOINFO` for each device to get its name and direction.
-    ///
-    /// There is a chocie of files to open this on, /dev/mixer seems the best, as it is cheap to call (calling an ioctl on /dev/dsp opens
-    /// the device, whereas /dev/mixer is simply a control node), and it is always present when there is atleast one soundcard present.
-    pub fn new() -> Result<Self, Error> {
-        // these unfortunately can be sparsely populated, but it is very unlikely, and not be much
-        let max_dev_unit = device_count()?;
+/// Calls `SNDCTL_SYSINFO` to get the number of devices, then calls `SNDCTL_AUDIOINFO` for each device to get its name and direction.
+///
+/// There is a chocie of files to open this on, /dev/mixer seems the best, as it is cheap to call (calling an ioctl on /dev/dsp opens
+/// the device, whereas /dev/mixer is simply a control node), and it is always present when there is atleast one soundcard present.
+pub fn devices() -> Result<Devices, Error> {
+    // these unfortunately can be sparsely populated, but it is very unlikely, and not be much
+    let max_dev_unit = device_count()?;
 
-        if max_dev_unit <= 0 {
-            return Err(Error::with_message(
-                ErrorKind::BackendError,
-                "OssSysInfo reported a bogus device count",
-            ));
-        }
+    if max_dev_unit <= 0 {
+        return Err(Error::with_message(
+            ErrorKind::BackendError,
+            "OssSysInfo reported a bogus device count",
+        ));
+    }
 
-        let devices: Vec<Device> = (0..max_dev_unit)
-            .filter_map(|unit| {
-                let path = format!("/dev/dsp{unit}");
-                if std::path::Path::new(&path).exists() {
-                    let desc = get_device_name(&path).ok();
-                    let direction = detect_direction(&path);
-                    Some(Device {
-                        path,
-                        desc,
-                        direction,
-                    })
-                } else {
-                    None
-                }
-            })
-            .collect();
-
-        Ok(Self {
-            inner: devices.into_iter(),
+    let devices: Vec<Device> = (0..max_dev_unit)
+        .filter_map(|unit| {
+            let path = format!("/dev/dsp{unit}");
+            if std::path::Path::new(&path).exists() {
+                let desc = get_device_name(&path).ok();
+                let direction = detect_direction(&path);
+                Some(Device {
+                    path,
+                    desc,
+                    direction,
+                })
+            } else {
+                None
+            }
         })
-    }
-}
+        .collect();
 
-impl Iterator for Devices {
-    type Item = Device;
-
-    fn next(&mut self) -> Option<Device> {
-        self.inner.next()
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.inner.size_hint()
-    }
+    Ok(devices.into_iter())
 }
 
 pub fn device_count() -> Result<i32, Error> {
