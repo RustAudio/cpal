@@ -420,6 +420,8 @@ impl DeviceTrait for Device {
                 };
 
                 let StreamData {
+                    #[cfg(all(target_os = "linux", feature = "realtime"))]
+                    rt_promoter,
                     mainloop,
                     listener,
                     stream,
@@ -500,6 +502,8 @@ impl DeviceTrait for Device {
 
                 mainloop.run();
 
+                #[cfg(all(target_os = "linux", feature = "realtime"))]
+                drop(rt_promoter);
                 drop(listener);
                 drop(device_listener);
                 drop(registry);
@@ -618,6 +622,8 @@ impl DeviceTrait for Device {
                 };
 
                 let StreamData {
+                    #[cfg(all(target_os = "linux", feature = "realtime"))]
+                    rt_promoter,
                     mainloop,
                     listener,
                     stream,
@@ -710,6 +716,8 @@ impl DeviceTrait for Device {
                 }
 
                 mainloop.run();
+                #[cfg(all(target_os = "linux", feature = "realtime"))]
+                drop(rt_promoter);
                 drop(listener);
                 drop(device_listener);
                 drop(registry);
