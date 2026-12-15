@@ -221,13 +221,33 @@ fn canonical_pcm_id(pcm_id: &str) -> String {
 
 impl From<alsa::Error> for Error {
     fn from(err: alsa::Error) -> Self {
-        match err.errno() {
+        // `alsa` keeps the negative return code for some calls, such as `revents()` and `poll()`.
+        match err.errno().wrapping_abs() {
             libc::ENODEV | libc::ENOENT | LIBC_ENOTSUPP => ErrorKind::DeviceNotAvailable.into(),
             libc::EPERM | libc::EACCES => ErrorKind::PermissionDenied.into(),
             libc::EBUSY | libc::EAGAIN => ErrorKind::DeviceBusy.into(),
             libc::EINVAL => ErrorKind::UnsupportedConfig.into(),
             libc::ENOSYS => ErrorKind::UnsupportedOperation.into(),
             _ => Error::with_message(ErrorKind::BackendError, err.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alsa_error_kind_ignores_errno_sign() {
+        for (errno, kind) in [
+            (libc::ENODEV, ErrorKind::DeviceNotAvailable),
+            (libc::EBUSY, ErrorKind::DeviceBusy),
+            (libc::EIO, ErrorKind::BackendError),
+        ] {
+            for errno in [errno, -errno] {
+                let err = alsa::Error::new("snd_pcm_poll_descriptors_revents", errno);
+                assert_eq!(Error::from(err).kind(), kind, "errno {errno}");
+            }
         }
     }
 }
