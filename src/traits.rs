@@ -174,16 +174,10 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     fn id(&self) -> Result<DeviceId, Error>;
 
     /// True if the device supports audio input, otherwise false
-    fn supports_input(&self) -> bool {
-        self.supported_input_configs()
-            .is_ok_and(|mut iter| iter.next().is_some())
-    }
+    fn supports_input(&self) -> bool;
 
     /// True if the device supports audio output, otherwise false
-    fn supports_output(&self) -> bool {
-        self.supported_output_configs()
-            .is_ok_and(|mut iter| iter.next().is_some())
-    }
+    fn supports_output(&self) -> bool;
 
     /// True if the device supports reading what is being outputted, otherwise false
     fn supports_loopback(&self) -> bool {

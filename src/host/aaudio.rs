@@ -604,6 +604,14 @@ impl DeviceTrait for Device {
         Ok(DeviceId::new(crate::platform::HostId::AAudio, device_str))
     }
 
+    fn supports_input(&self) -> bool {
+        !matches!(&self.0, Some(info) if info.direction == DeviceDirection::Output)
+    }
+
+    fn supports_output(&self) -> bool {
+        !matches!(&self.0, Some(info) if info.direction == DeviceDirection::Input)
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         if let Some(info) = &self.0 {
             // Output-only devices do not support input
