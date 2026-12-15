@@ -2,7 +2,6 @@
 //! as the enumerate example in cpal
 //! by Tom Gowan
 
-
 use asio_sys as sys;
 
 // This is the same data that enumerate
