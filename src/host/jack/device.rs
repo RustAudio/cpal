@@ -216,11 +216,11 @@ impl DeviceTrait for Device {
     }
 
     fn supports_input(&self) -> bool {
-        self.max_input_channels > 0
+        self.is_input()
     }
 
     fn supports_output(&self) -> bool {
-        self.max_output_channels > 0
+        self.is_output()
     }
 
     fn supports_duplex(&self) -> bool {

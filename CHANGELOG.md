@@ -33,7 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `InputStreamTimestamp`/`OutputStreamTimestamp` merged into `StreamTimestamp`; `capture`/`playback` renamed `device`.
 - `StreamInstant` creation is now `const`.
 - `SampleFormat` methods are now `const`, and take `self`.
-- Breaking: `DeviceTrait::supports_input()` and `supports_output()` no longer have default implementations; each host checks the direction directly instead of building its supported config list.
 - Renamed the `wasm-beep` and `audioworklet-beep` examples to `webaudio` and `audioworklet`.
 - **ALSA**: Update `alsa` dependency to 0.12.
 - **AudioWorklet**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.
@@ -54,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Breaking: `ErrorKind::Xrun` (see UPGRADING.md).
 - Breaking: The `NullHost` (see UPRGRADING.md).
+- Breaking: Default implementations of `DeviceTrait::supports_input()` and `supports_output()`
 
 ### Fixed
 

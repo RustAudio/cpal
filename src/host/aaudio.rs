@@ -605,11 +605,15 @@ impl DeviceTrait for Device {
     }
 
     fn supports_input(&self) -> bool {
-        !matches!(&self.0, Some(info) if info.direction == DeviceDirection::Output)
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Output)
     }
 
     fn supports_output(&self) -> bool {
-        !matches!(&self.0, Some(info) if info.direction == DeviceDirection::Input)
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Input)
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {

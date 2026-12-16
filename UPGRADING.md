@@ -168,7 +168,7 @@ let host = cpal::default_host();
 
 **What changed:** [`supports_input`] and [`supports_output`] no longer have default implementations.
 
-**Impact (custom host authors):** Implement both in your `DeviceTrait` implementation. The old default returned whether `supported_input_configs()`/`supported_output_configs()` yielded at least one config; a direct check of the device's direction is usually cheaper.
+**Impact (custom host authors):** Implement both in your `DeviceTrait` implementation. The old default returned whether `supported_input_configs()`/`supported_output_configs()` yielded at least one config; a direct check of the device's direction should be cheaper.
 
 **Why:** The default built the whole supported config list just to answer yes or no, which can be expensive, and it could fail where a direction check would not.
 
