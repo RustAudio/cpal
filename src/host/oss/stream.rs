@@ -26,8 +26,8 @@ use std::{
 };
 
 use crate::{
-    BufferSize, CallbackInfo, ChannelCount, Data, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
-    FrameCount, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
+    BufferSize, CallbackInfo, ChannelCount, Data, DuplexCallbackInfo, DuplexStreamConfig, Error,
+    ErrorKind, FrameCount, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     host::{equilibrium::fill_equilibrium, oss::DEFAULT_DSP_PATH},
     traits::StreamTrait,
 };
@@ -106,7 +106,7 @@ impl StreamTrait for Stream {
                     return Ok(());
                 }
 
-                let deadline = timeout.map(|d| Instant::now().checked_add(d)).flatten();
+                let deadline = timeout.and_then(|d| Instant::now().checked_add(d));
                 loop {
                     let result =
                         syscall::ioctl_int_fd(self.control.fd(), syscall::SNDCTL_DSP_GETODELAY, 0);
@@ -215,11 +215,7 @@ impl Control {
 
     fn run_callback(&self) -> bool {
         let state = self.state.lock().unwrap();
-        if *state == StreamState::Running {
-            true
-        } else {
-            false
-        }
+        *state == StreamState::Running
     }
 
     fn wait_for_start(&self) -> bool {
@@ -301,7 +297,15 @@ pub(super) fn input_loop<D, E>(
             break;
         }
 
-        match reroute_if_needed(Mode::Read, &ctl, &config, sample_format, &mut fd, &mut buf, &mut last_seen) {
+        match reroute_if_needed(
+            Mode::Read,
+            &ctl,
+            &config,
+            sample_format,
+            &mut fd,
+            &mut buf,
+            &mut last_seen,
+        ) {
             Ok(true) => {
                 filled = 0;
                 error_callback(Error::new(ErrorKind::DeviceChanged));
@@ -423,7 +427,15 @@ pub(super) fn output_loop<D, E>(
             break;
         }
 
-        match reroute_if_needed(Mode::Read, &ctl, &config, sample_format, &mut fd, &mut buf, &mut last_seen) {
+        match reroute_if_needed(
+            Mode::Read,
+            &ctl,
+            &config,
+            sample_format,
+            &mut fd,
+            &mut buf,
+            &mut last_seen,
+        ) {
             Ok(true) => {
                 filled = 0;
                 error_callback(Error::new(ErrorKind::DeviceChanged));
@@ -800,7 +812,11 @@ pub(super) fn rate_close_enough(asked: c_int, got: c_int) -> bool {
 }
 
 /// Compute the bytes per second (bps) of a given stream configuration
-pub(super) fn bps(sample_rate: SampleRate, channels: ChannelCount, sample_format: SampleFormat) -> u64 {
+pub(super) fn bps(
+    sample_rate: SampleRate,
+    channels: ChannelCount,
+    sample_format: SampleFormat,
+) -> u64 {
     sample_rate as u64 * channels as u64 * sample_format.sample_size() as u64
 }
 
@@ -813,7 +829,8 @@ fn reroute_if_needed(
     fd: &mut File,
     buf: &mut Vec<u8>,
     last_seen: &mut Option<i32>, // None means not following the default device, not 'no last check'
-) -> Result<bool, Error> { // Ok(true) -> changed. Ok(false) -> didnt change. Err(e) -> tried to change, failed (fatally)
+) -> Result<bool, Error> {
+    // Ok(true) -> changed. Ok(false) -> didnt change. Err(e) -> tried to change, failed (fatally)
     let Some(previous) = *last_seen else {
         return Ok(false);
     };

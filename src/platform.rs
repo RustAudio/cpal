@@ -1000,9 +1000,8 @@ mod platform_impl {
         #[cfg(not(target_os = "freebsd"))]
         let host = AlsaHost::new();
 
-        return host
-            .expect("the default host should always be available")
-            .into();
+        host.expect("the default host should always be available")
+            .into()
     }
 }
 

@@ -12,12 +12,8 @@ use std::{
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
     DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, SampleFormat, StreamConfig,
-    SupportedStreamConfigRange,
-    SupportedStreamConfig,
-    duplex::validate_duplex_config,
-    host::oss::stream,
-    traits::DeviceTrait,
-    validate_stream_config,
+    SupportedStreamConfig, SupportedStreamConfigRange, duplex::validate_duplex_config,
+    host::oss::stream, traits::DeviceTrait, validate_stream_config,
 };
 
 use super::{
@@ -111,15 +107,12 @@ impl Device {
         };
 
         let is_input = matches!(mode, Mode::Read); // this method is only called with Read or Write, never duplex
-        let dir_label = if is_input {
-            "in"
-        } else {
-            "out"
-        };
+        let dir_label = if is_input { "in" } else { "out" };
 
         // Open and configure first, before dispatching to the worker thread, so errors can be returned here
         let fd = blocking_open_dsp(&self.path, mode, timeout)?;
-        let (period_bytes, buf_size) = stream::configure_simplex(&fd, &config, sample_format, is_input)?;
+        let (period_bytes, buf_size) =
+            stream::configure_simplex(&fd, &config, sample_format, is_input)?;
 
         let control = Arc::new(Control::new(buf_size));
         let fd_id = fd.as_raw_fd();
@@ -393,7 +386,9 @@ fn detect_direction(path: &str) -> DeviceDirection {
     }
 }
 
-fn sort_default_heuristics(configs: SupportedSimplexConfigs) -> Result<SupportedStreamConfig, Error> {
+fn sort_default_heuristics(
+    configs: SupportedSimplexConfigs,
+) -> Result<SupportedStreamConfig, Error> {
     configs
         .max_by(SupportedStreamConfigRange::cmp_default_heuristics)
         .map(|f| {
@@ -463,7 +458,7 @@ pub fn device_count() -> Result<i32, Error> {
             if e.kind() == io::ErrorKind::PermissionDenied {
                 return Err(Error::new(ErrorKind::PermissionDenied));
             } // I don't think this can happen
-            return Err(error_from_io(e));
+            Err(error_from_io(e))
         }
     }
 }
