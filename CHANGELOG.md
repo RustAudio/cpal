@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CoreAudio**: A `None` timeout now waits indefinitely for sample rate and format changes, instead of giving up after 1 or 2 seconds.
 - **Linux**: `realtime` can now promote threads without requiring `realtime-dbus`.
 - **PipeWire**: Set `node.rate` property so that `default.clock.allowed-rates` PipeWire config works.
+- Document the interleaved sample layout in stream callbacks.
+- **JACK**: Bumped MSRV to 1.88.
 
 ### Deprecated
 
@@ -88,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **WASAPI**: Fix `I64` and `F64` incorrectly reported as supported output formats.
 - **WASAPI**: Fix a memory leak when enumerating devices.
 - **WASAPI**: Streams built with the `realtime` feature no longer leak an MMCSS registration when their audio thread exits.
+- **WASAPI**: Loopback capture no longer reports an xrun on its first callback after `.start()`.
 
 ## [0.18.2] - 2026-08-16
 

@@ -26,55 +26,35 @@ impl AudioManager {
     pub const GET_DEVICES_ALL: i32 = Self::GET_DEVICES_INPUTS | Self::GET_DEVICES_OUTPUTS;
 }
 
-/**
- * The Android audio device info
- */
+/// The Android audio device info
 #[derive(Debug, Clone)]
 pub struct AudioDeviceInfo {
-    /**
-     * Device identifier
-     */
+    /// The device identifier
     pub id: i32,
 
-    /**
-     * The type of device
-     */
+    /// The type of the device
     pub device_type: AudioDeviceType,
 
-    /**
-     * The device can be used for playback and/or capture
-     */
+    /// The device can be used for playback and/or capture
     pub direction: DeviceDirection,
 
-    /**
-     * Device address
-     */
+    /// Device address
     pub address: String,
 
-    /**
-     * Device product name
-     */
+    /// Device product name
     pub product_name: String,
 
-    /**
-     * Available channel configurations
-     */
+    /// Available channel configurations
     pub channel_counts: Box<[i32]>,
 
-    /**
-     * Supported sample rates
-     */
+    /// Supported sample rates
     pub sample_rates: Box<[i32]>,
 
-    /**
-     * Supported audio formats
-     */
+    /// Supported audio formats
     pub formats: Box<[SampleFormat]>,
 }
 
-/**
- * The type of audio device
- */
+/// The type of audio device
 #[derive(Debug, Clone, Copy, Default, FromPrimitive)]
 #[non_exhaustive]
 #[repr(i32)]

@@ -24,6 +24,9 @@ use crate::{
     traits::StreamTrait,
 };
 
+#[cfg(feature = "realtime")]
+use crate::host::boost_current_thread_priority;
+
 /// Returns the current default audio endpoint for `flow`, or `None` if none exists.
 ///
 /// Used by `OnDeviceStateChanged` and `OnDeviceRemoved` to cover the edge case where the
@@ -253,6 +256,9 @@ struct RunContext {
 
     // Owned here so the worker thread closes it on exit in a self-join case.
     pending_scheduled_event: Foundation::HANDLE,
+
+    // Set on every `Start()`; the next captured packet's discontinuity flag is undefined.
+    first_packet: bool,
 }
 
 impl Drop for RunContext {
@@ -361,6 +367,7 @@ impl Stream {
             pending_device_changed,
             default_device_flow,
             pending_scheduled_event,
+            first_packet: false,
         };
 
         // The latch is released just before the `Stream` is returned so the worker cannot fire any
@@ -437,6 +444,7 @@ impl Stream {
             pending_device_changed,
             default_device_flow,
             pending_scheduled_event,
+            first_packet: false,
         };
 
         // The latch is released just before the `Stream` is returned so the worker cannot fire any
@@ -606,6 +614,7 @@ fn process_commands(run_context: &mut RunContext) -> Result<bool, Error> {
                             .Start()
                             .context("Failed to start audio client")?;
                         run_context.stream.playback_state = PlaybackState::Playing;
+                        run_context.first_packet = true;
                     }
                 }
             },
@@ -712,6 +721,7 @@ fn run_input(
         };
         if let Err(err) = process_input(
             &run_ctxt.stream,
+            &mut run_ctxt.first_packet,
             capture_client,
             data_callback,
             &mut scratch_buffer,
@@ -795,38 +805,6 @@ fn run_output(
     }
 }
 
-/// Holds the MMCSS registration made by `audio_thread_priority` and reverts it on drop.
-#[cfg(feature = "realtime")]
-#[derive(Default)]
-struct RtPriority(Option<audio_thread_priority::RtPriorityHandle>);
-
-#[cfg(feature = "realtime")]
-impl Drop for RtPriority {
-    fn drop(&mut self) {
-        if let Some(handle) = self.0.take() {
-            // Nothing useful to do if reverting fails while the thread is exiting.
-            let _ = audio_thread_priority::demote_current_thread_from_real_time(handle);
-        }
-    }
-}
-
-/// Attempts to elevate the current thread to real-time or high-priority scheduling.
-#[cfg(feature = "realtime")]
-fn boost_current_thread_priority(
-    period_frames: FrameCount,
-    sample_rate: SampleRate,
-) -> Result<RtPriority, Error> {
-    match audio_thread_priority::promote_current_thread_to_real_time(period_frames, sample_rate) {
-        Ok(handle) => Ok(RtPriority(Some(handle))),
-        Err(_) => unsafe {
-            let thread_handle = Threading::GetCurrentThread();
-            Threading::SetThreadPriority(thread_handle, Threading::THREAD_PRIORITY_TIME_CRITICAL)
-                .map(|()| RtPriority::default())
-                .context("Failed to promote audio thread to real-time priority")
-        },
-    }
-}
-
 fn default_device_change_error(flow: Option<Audio::EDataFlow>) -> Error {
     match flow.and_then(get_current_default) {
         None => ErrorKind::DeviceNotAvailable.into(),
@@ -886,9 +864,18 @@ fn process_commands_and_await_signal(
     ControlFlow::Continue(handle_idx != 0)
 }
 
+// The discontinuity flag is undefined on the first packet after `Start()`, so it is ignored there.
+// A position check can't stand in for this: loopback capture starts at a nonzero device position.
+fn detect_xrun(first_packet: &mut bool, flags: u32) -> bool {
+    let is_first = mem::take(first_packet);
+    let discontinuity = flags & Audio::AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0;
+    discontinuity && !is_first
+}
+
 // The loop for processing pending input data.
 fn process_input(
     stream: &StreamInner,
+    first_packet: &mut bool,
     capture_client: Audio::IAudioCaptureClient,
     data_callback: &mut dyn FnMut(&Data, &CallbackInfo),
     scratch_buffer: &mut [i32],
@@ -904,12 +891,11 @@ fn process_input(
                 Err(err) => return Err(Error::from(err)),
             };
             let mut qpc_position: u64 = 0;
-            let mut device_position: u64 = 0;
             let result = capture_client.GetBuffer(
                 &mut buffer,
                 &mut frames_available,
                 flags.as_mut_ptr(),
-                Some(&mut device_position),
+                None,
                 Some(&mut qpc_position),
             );
 
@@ -920,11 +906,7 @@ fn process_input(
                 Ok(_) => (),
             }
 
-            let flags = flags.assume_init();
-            // The discontinuity flag is undefined on the first GetBuffer after Start,
-            // where device_position is still 0.
-            let xrun = device_position != 0
-                && flags & Audio::AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0;
+            let xrun = detect_xrun(first_packet, flags.assume_init());
 
             debug_assert!(!buffer.is_null());
             let byte_count = frames_available as usize * stream.bytes_per_frame as usize;
