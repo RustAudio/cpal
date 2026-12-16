@@ -196,7 +196,7 @@ impl Devices {
 
 impl Device {
     fn description(&self) -> Result<DeviceDescription, Error> {
-        let direction = if is_get_user_media_available() {
+        let direction = if is_input_available() {
             DeviceDirection::Duplex
         } else {
             DeviceDirection::Output
@@ -275,9 +275,13 @@ impl DeviceTrait for Device {
         Self::default_output_config(self)
     }
 
+    fn supports_input(&self) -> bool {
+        is_input_available()
+    }
+
     /// One `ScriptProcessorNode` renders both directions from a single `onaudioprocess` event.
     fn supports_duplex(&self) -> bool {
-        is_get_user_media_available()
+        is_input_available()
     }
 
     /// Create an input stream capturing microphone audio via `getUserMedia()`.
@@ -1554,7 +1558,7 @@ fn default_config(
 }
 
 fn default_input_device() -> Option<Device> {
-    if Host::is_available() && is_get_user_media_available() {
+    if Host::is_available() && is_input_available() {
         Some(Device)
     } else {
         None
@@ -1567,6 +1571,10 @@ fn default_output_device() -> Option<Device> {
     } else {
         None
     }
+}
+
+fn is_input_available() -> bool {
+    main_thread::try_run(is_get_user_media_available).unwrap_or(false)
 }
 
 // Detects whether WebAudio is available: requires a window context (not a Worker) with an
