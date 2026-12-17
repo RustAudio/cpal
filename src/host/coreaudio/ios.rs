@@ -186,6 +186,16 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn supports_input(&self) -> bool {
+        // SAFETY: AVAudioSession methods are safe to call on the singleton instance
+        unsafe { AVAudioSession::sharedInstance().inputNumberOfChannels() > 0 }
+    }
+
+    fn supports_output(&self) -> bool {
+        // SAFETY: AVAudioSession methods are safe to call on the singleton instance
+        unsafe { AVAudioSession::sharedInstance().outputNumberOfChannels() > 0 }
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         Device::supported_input_configs(self)
     }

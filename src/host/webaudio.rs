@@ -275,9 +275,17 @@ impl DeviceTrait for Device {
         Self::default_output_config(self)
     }
 
+    fn supports_input(&self) -> bool {
+        is_get_user_media_available()
+    }
+
     /// One `ScriptProcessorNode` renders both directions from a single `onaudioprocess` event.
     fn supports_duplex(&self) -> bool {
         is_get_user_media_available()
+    }
+
+    fn supports_output(&self) -> bool {
+        true
     }
 
     /// Create an input stream capturing microphone audio via `getUserMedia()`.

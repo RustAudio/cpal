@@ -75,6 +75,14 @@ impl DeviceTrait for MyDevice {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }
 
+    fn supports_input(&self) -> bool {
+        false
+    }
+
+    fn supports_output(&self) -> bool {
+        true
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         Ok(std::iter::empty())
     }

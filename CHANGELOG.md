@@ -35,10 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SampleFormat` methods are now `const`, and take `self`.
 - Renamed the `wasm-beep` and `audioworklet-beep` examples to `webaudio` and `audioworklet`.
 - **ALSA**: Update `alsa` dependency to 0.12.
+- **AudioWorklet**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.
 - **CoreAudio**: `DeviceDescription::interface_type()` now reports the device transport instead of only marking aggregate devices.
 - **CoreAudio**: A `None` timeout now waits indefinitely for sample rate and format changes, instead of giving up after 1 or 2 seconds.
 - **Linux**: `realtime` can now promote threads without requiring `realtime-dbus`.
 - **PipeWire**: Set `node.rate` property so that `default.clock.allowed-rates` PipeWire config works.
+- **WebAudio**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.
 - Document the interleaved sample layout in stream callbacks.
 - **JACK**: Bumped MSRV to 1.88.
 
@@ -51,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Breaking: `ErrorKind::Xrun` (see UPGRADING.md).
 - Breaking: The `NullHost` (see UPRGRADING.md).
+- Breaking: Default implementations of `DeviceTrait::supports_input()` and `supports_output()`
 
 ### Fixed
 
@@ -70,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CoreAudio**: Fix stream creation taking longer than the timeout while the device changes format.
 - **CoreAudio**: Fix timestamps going stale when the device's buffer size changes during a stream.
 - **iOS**: Fix timestamps and `buffer_size()` being off when the stream sample rate differs from the hardware rate.
+- **iOS**: `supports_input()` no longer returns `true` when the audio session has no input channels.
 - **JACK**: Channel enumeration is capped at the physical system port count again.
 - **JACK**: Streams no longer panic when the server delivers a larger period than the negotiated buffer size.
 - **JACK**: `stop()` now drains by the delay last reported to the `playback` timestamp, instead of a stale port latency query.

@@ -278,6 +278,14 @@ impl DeviceTrait for Device {
     type SupportedLoopbackConfigs = crate::iter::SupportedLoopbackConfigs;
     type Stream = Stream;
 
+    fn supports_input(&self) -> bool {
+        matches!(self, Device::Source { .. })
+    }
+
+    fn supports_output(&self) -> bool {
+        matches!(self, Device::Sink { .. })
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         let Device::Source { .. } = self else {
             return Ok(vec![].into_iter());

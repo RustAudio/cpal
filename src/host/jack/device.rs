@@ -215,6 +215,14 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn supports_input(&self) -> bool {
+        self.is_input()
+    }
+
+    fn supports_output(&self) -> bool {
+        self.is_output()
+    }
+
     fn supports_duplex(&self) -> bool {
         self.is_duplex()
     }
