@@ -267,6 +267,7 @@ pub(super) enum StreamState {
 }
 
 /// The loop for reading input data
+#[allow(clippy::too_many_arguments)]
 pub(super) fn input_loop<D, E>(
     mut fd: File,
     ctl: Arc<Control>,
@@ -397,6 +398,7 @@ pub(super) fn input_loop<D, E>(
 }
 
 /// The loop for writing output data
+#[allow(clippy::too_many_arguments)]
 pub(super) fn output_loop<D, E>(
     mut fd: File,
     ctl: Arc<Control>,
@@ -527,6 +529,7 @@ pub(super) fn output_loop<D, E>(
 }
 
 /// The loop for reading and writing duplex data
+#[allow(clippy::too_many_arguments)]
 pub(super) fn duplex_loop<D, E>(
     fd: File,
     ctl: Arc<Control>,

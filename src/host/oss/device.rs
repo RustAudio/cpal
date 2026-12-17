@@ -4,10 +4,10 @@ use std::{
     fmt,
     fmt::Display,
     fs::File,
+    hash::{Hash, Hasher},
     io,
     os::fd::AsRawFd,
     sync::{Arc, atomic::Ordering},
-    hash::{Hash, Hasher},
 };
 
 use crate::{
