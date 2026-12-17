@@ -12,7 +12,7 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 - [ ] Remove any calls to the deprecated `assert_stream_send!` and `assert_stream_sync!` macros.
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
-- [ ] If you implement a custom host, add a `SupportedLoopbackConfigs` type.
+- [ ] If you implement a custom host, merge input/output/loopback config types into `DeviceTrait::SupportedSimplexConfigs`.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
 - [ ] Remove `ErrorKind::Xrun` match arms; read `CallbackInfo::xrun()` instead.
@@ -144,16 +144,16 @@ let host = cpal::default_host();
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
 
-## 7. `SupportedLoopbackConfigs` type added.
+## 7. `DeviceTrait::SupportedSimplexConfigs` type formed.
 
-**What changed:** A loopback-specfic API was added, including a new required type on `DeviceTrait`
+**What changed:** `SupportedInput/Output/LoopbackConfigs` types were merged into a single `DeviceTrait::SupportedSimplexConfigs`.
 
 **Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
 
-**Why:** Loopback streams could become inaccessible on devices which supported input aswell as output. This explicitely makes it clear what happens, and always makes it accesible.
+**Why:** After a Loopback-specific API was added, the `SupportedInput/Output/LoopbackConfigs` types proved combersome, and have thus been merged into a single `DeviceTrait::SupportedSimplexConfigs`.
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
-
+[`SupportedSimplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedSimplexConfigs
 
 ## 7. Loopback specific API added.
 
