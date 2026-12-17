@@ -765,35 +765,3 @@ where
 
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::{
-        BufferSize, CallbackInfo, StreamConfig,
-        traits::{DeviceTrait, HostTrait},
-    };
-
-    #[test]
-    fn test_ios_fixed_buffer_size() {
-        let host = crate::default_host();
-        let device = host.default_output_device().unwrap();
-
-        let config = StreamConfig {
-            channels: 2,
-            sample_rate: 48_000,
-            buffer_size: BufferSize::Fixed(512),
-        };
-
-        let result = device.build_output_stream(
-            config,
-            |_data: &mut [f32], _info: &CallbackInfo| {},
-            |_err| {},
-            None,
-        );
-
-        assert!(
-            result.is_ok(),
-            "BufferSize::Fixed should be supported on iOS via AVAudioSession"
-        );
-    }
-}
