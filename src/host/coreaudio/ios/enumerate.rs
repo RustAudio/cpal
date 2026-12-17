@@ -1,7 +1,6 @@
 use std::vec::IntoIter as VecIntoIter;
 
 use super::Device;
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
 
 pub struct Devices(pub(super) VecIntoIter<Device>);
 

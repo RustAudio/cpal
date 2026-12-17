@@ -129,12 +129,8 @@ pub trait HostTrait {
 /// Please note that `Device`s may become invalid if they get disconnected. Therefore, all the
 /// methods that involve a device return a `Result` allowing the user to handle this case.
 pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
-    /// The iterator type yielding supported input stream formats.
-    type SupportedInputConfigs: Iterator<Item = SupportedStreamConfigRange>;
-    /// The iterator type yielding supported output stream formats.
-    type SupportedOutputConfigs: Iterator<Item = SupportedStreamConfigRange>;
-    /// The iterator type yielding supported loopback stream formats.
-    type SupportedLoopbackConfigs: Iterator<Item = SupportedStreamConfigRange>;
+    /// The iterator type yielding supported simplex (input/ouput/loopback) stream formats.
+    type SupportedSimplexConfigs: Iterator<Item = SupportedStreamConfigRange>;
 
     /// The stream type created by [`build_input_stream_raw`], [`build_output_stream_raw`],
     /// [`build_duplex_stream_raw`], and [`build_loopback_stream_raw`]
@@ -212,7 +208,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error>;
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error>;
 
     /// An iterator yielding output stream configurations that are supported by the device.
     ///
@@ -226,7 +222,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error>;
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error>;
 
     /// An iterator yielding loopback stream configurations that are supported by the device.
     ///
@@ -240,7 +236,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
-    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
             "loopback streams are not supported by this host",

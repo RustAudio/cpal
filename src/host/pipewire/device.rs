@@ -42,7 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
+    iter::SupportedSimplexConfigs,
     traits::DeviceTrait,
 };
 
@@ -212,10 +212,8 @@ impl Hash for Device {
 }
 
 impl DeviceTrait for Device {
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type Stream = Stream;
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
 
     fn id(&self) -> Result<DeviceId, Error> {
         Ok(DeviceId::new(HostId::PipeWire, &self.node_name))
@@ -249,7 +247,7 @@ impl DeviceTrait for Device {
         )
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_input() {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
@@ -281,7 +279,7 @@ impl DeviceTrait for Device {
             .collect::<Vec<_>>()
             .into_iter())
     }
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_output() {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
