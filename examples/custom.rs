@@ -10,8 +10,8 @@ use std::{
 use cpal::{
     CallbackInfo, ChannelCount, Data, Device, DeviceDescription, DeviceDescriptionBuilder,
     DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, Stream, StreamConfig,
-    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange,
+    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedDuplexStreamConfigRange,
+    SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -65,6 +65,7 @@ impl DeviceTrait for MyDevice {
     type SupportedInputConfigs = std::iter::Empty<SupportedStreamConfigRange>;
     type SupportedOutputConfigs = std::iter::Once<SupportedStreamConfigRange>;
     type SupportedLoopbackConfigs = std::iter::Empty<SupportedStreamConfigRange>;
+    type SupportedDuplexConfigs = std::iter::Empty<SupportedDuplexStreamConfigRange>;
     type Stream = MyStream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

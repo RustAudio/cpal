@@ -42,7 +42,7 @@ use objc2_core_audio_types::{
 use objc2_core_foundation::{CFRetained, CFString};
 
 pub use super::enumerate::{
-    SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
 };
 use super::{
     DefaultOutputMonitor, DisconnectManager, Monitor, Stream, asbd_from_config, check_os_status,
@@ -122,6 +122,7 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
     type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
