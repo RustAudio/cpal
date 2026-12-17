@@ -7,6 +7,7 @@ use std::{
     io,
     os::fd::AsRawFd,
     sync::{Arc, atomic::Ordering},
+    hash::{Hash, Hasher},
 };
 
 use crate::{
@@ -26,7 +27,7 @@ use super::{
 pub type Devices = std::vec::IntoIter<Device>;
 type SupportedSimplexConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug)]
 pub struct Device {
     /// The full path to the device node to open (e.g. "/dev/dsp0" or "/dev/dsp")
     pub(super) path: String,
@@ -55,6 +56,12 @@ impl PartialEq for Device {
 }
 
 impl Eq for Device {}
+
+impl Hash for Device {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.path.hash(state);
+    }
+}
 
 fn get_device_name(path: &str) -> Result<String, Error> {
     let fd = open_dsp(path, Mode::Read).map_err(|e| {
