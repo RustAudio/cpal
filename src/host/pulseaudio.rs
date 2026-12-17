@@ -279,16 +279,22 @@ impl DeviceTrait for Device {
     type Stream = Stream;
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
-        let Device::Source { .. } = self else {
-            return Ok(vec![].into_iter());
-        };
+        if !matches!(self, Device::Source { .. }) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
+        }
         Ok(supported_config_ranges(false).into_iter())
     }
 
     fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
-        let Device::Sink { .. } = self else {
-            return Ok(vec![].into_iter());
-        };
+        if !matches!(self, Device::Sink { .. }) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support output",
+            ));
+        }
         Ok(supported_config_ranges(true).into_iter())
     }
 

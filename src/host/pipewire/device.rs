@@ -251,8 +251,12 @@ impl DeviceTrait for Device {
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         if !self.supports_input() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
         }
+
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]
         } else {
@@ -279,7 +283,10 @@ impl DeviceTrait for Device {
     }
     fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
         if !self.supports_output() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support output",
+            ));
         }
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]
