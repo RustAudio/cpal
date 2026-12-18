@@ -19,6 +19,7 @@ use crate::{
     DeviceId, Error, ErrorKind, FrameCount, HostId, SampleFormat, SampleRate, StreamConfig,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     error::ResultExt,
+    iter::SupportedDuplexConfigs,
     traits::{DeviceTrait, HostTrait},
 };
 
@@ -276,7 +277,16 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
     type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
     type SupportedLoopbackConfigs = crate::iter::SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
+
+    fn supports_input(&self) -> bool {
+        matches!(self, Device::Source { .. })
+    }
+
+    fn supports_output(&self) -> bool {
+        matches!(self, Device::Sink { .. })
+    }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
         if !matches!(self, Device::Source { .. }) {

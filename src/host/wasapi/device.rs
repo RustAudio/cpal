@@ -22,7 +22,7 @@ use crate::{
         ErrorCallbackArc,
         com::{self, ComString},
     },
-    iter::SupportedSimplexConfigs,
+    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -87,6 +87,7 @@ pub struct Device {
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {

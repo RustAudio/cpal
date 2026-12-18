@@ -10,8 +10,8 @@ use std::{
 use cpal::{
     CallbackInfo, ChannelCount, Data, Device, DeviceDescription, DeviceDescriptionBuilder,
     DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, Stream, StreamConfig,
-    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange,
+    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedDuplexStreamConfigRange,
+    SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -63,6 +63,7 @@ impl HostTrait for MyHost {
 
 impl DeviceTrait for MyDevice {
     type SupportedSimplexConfigs = std::iter::Once<SupportedStreamConfigRange>;
+    type SupportedDuplexConfigs = std::iter::Empty<SupportedDuplexStreamConfigRange>;
     type Stream = MyStream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -73,6 +74,14 @@ impl DeviceTrait for MyDevice {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }
 
+    fn supports_input(&self) -> bool {
+        false
+    }
+
+    fn supports_output(&self) -> bool {
+        true
+    }
+  
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }

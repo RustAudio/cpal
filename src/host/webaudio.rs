@@ -47,6 +47,7 @@ use crate::{
     FrameCount, Sample, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     host::ErrorCallbackArc,
+    iter::{SupportedDuplexConfigs, SupportedDuplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -247,6 +248,7 @@ impl Device {
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -273,9 +275,17 @@ impl DeviceTrait for Device {
         Self::default_output_config(self)
     }
 
+    fn supports_input(&self) -> bool {
+        is_get_user_media_available()
+    }
+
     /// One `ScriptProcessorNode` renders both directions from a single `onaudioprocess` event.
     fn supports_duplex(&self) -> bool {
         is_get_user_media_available()
+    }
+
+    fn supports_output(&self) -> bool {
+        true
     }
 
     /// Create an input stream capturing microphone audio via `getUserMedia()`.

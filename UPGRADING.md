@@ -13,6 +13,7 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
 - [ ] If you implement a custom host, merge input/output/loopback config types into `DeviceTrait::SupportedSimplexConfigs`.
+- [ ] If you implement a custom host, implement `DeviceTrait::supports_input` and `supports_output`.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
 - [ ] Remove `ErrorKind::Xrun` match arms; read `CallbackInfo::xrun()` instead.
@@ -162,6 +163,17 @@ let host = cpal::default_host();
 **Why:** This fixed an issue where it would be impossible to open a device which supports input and output as loopback, and also made the intention clearer.
 
 [`build_loopback_stream`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#method.build_loopback_stream
+
+## 8. `DeviceTrait::supports_input` and `supports_output` are now required
+
+**What changed:** [`supports_input`] and [`supports_output`] no longer have default implementations.
+
+**Impact (custom host authors):** Implement both in your `DeviceTrait` implementation. The old default returned whether `supported_input_configs()`/`supported_output_configs()` yielded at least one config; a direct check of the device's direction should be cheaper.
+
+**Why:** The default built the whole supported config list just to answer yes or no, which can be expensive, and it could fail where a direction check would not.
+
+[`supports_input`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_input
+[`supports_output`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_output
 ---
 
 # Upgrading from v0.17 to v0.18

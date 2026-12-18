@@ -58,7 +58,7 @@ pub struct Stream {
 /// How often the main thread re-reads `outputLatency` to publish it to the worklet.
 const LATENCY_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-use crate::iter::SupportedSimplexConfigs;
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
 
 // https://webaudio.github.io/web-audio-api/#dom-audioworkletnode-audioworkletnode
 const MIN_CHANNELS: ChannelCount = 1;
@@ -266,6 +266,7 @@ impl Devices {
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -284,6 +285,14 @@ impl DeviceTrait for Device {
             crate::platform::HostId::AudioWorklet,
             "default",
         ))
+    }
+
+    fn supports_input(&self) -> bool {
+        crate::host::is_get_user_media_available()
+    }
+
+    fn supports_output(&self) -> bool {
+        true
     }
 
     /// One `AudioWorkletNode` renders both directions from a single `process()` call per quantum.

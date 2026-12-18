@@ -6,7 +6,7 @@ use std::{
 
 use super::{JACK_SAMPLE_FORMAT, stream::Stream};
 use crate::{
-    iter::SupportedSimplexConfigs,
+    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
     DeviceDirection, DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
     SampleFormat, SampleRate, StreamConfig, SupportedBufferSize, SupportedStreamConfig,
@@ -193,6 +193,7 @@ impl Device {
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -211,6 +212,14 @@ impl DeviceTrait for Device {
 
     fn id(&self) -> Result<DeviceId, Error> {
         Device::id(self)
+    }
+
+    fn supports_input(&self) -> bool {
+        self.is_input()
+    }
+
+    fn supports_output(&self) -> bool {
+        self.is_output()
     }
 
     fn supports_duplex(&self) -> bool {

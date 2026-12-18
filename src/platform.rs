@@ -97,6 +97,11 @@ macro_rules! impl_platform_host {
         #[derive(Clone)]
         pub struct SupportedSimplexConfigs(SupportedSimplexConfigsInner);
 
+        /// The `SupportedDuplexConfigs` iterator associated with the platform's dynamically
+        /// dispatched [`Host`] type.
+        #[derive(Clone)]
+        pub struct SupportedDuplexConfigs(SupportedDuplexConfigsInner);
+
         /// Unique identifier for available hosts on the platform.
         ///
         /// Only the hosts supported by the current platform are available as enum variants.
@@ -194,6 +199,14 @@ macro_rules! impl_platform_host {
             $(
                 $(#[cfg($feat)])?
                 $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedSimplexConfigs),
+            )*
+        }
+
+        #[derive(Clone)]
+        enum SupportedDuplexConfigsInner {
+            $(
+                $(#[cfg($feat)])?
+                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedDuplexConfigs),
             )*
         }
 
@@ -345,8 +358,31 @@ macro_rules! impl_platform_host {
             }
         }
 
+        impl Iterator for SupportedDuplexConfigs {
+            type Item = crate::SupportedDuplexStreamConfigRange;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        SupportedDuplexConfigsInner::$HostVariant(ref mut s) => s.next(),
+                    )*
+                }
+            }
+
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        SupportedDuplexConfigsInner::$HostVariant(ref d) => d.size_hint(),
+                    )*
+                }
+            }
+        }
+
         impl crate::traits::DeviceTrait for Device {
             type SupportedSimplexConfigs = SupportedSimplexConfigs;
+            type SupportedDuplexConfigs = SupportedDuplexConfigs;
             type Stream = Stream;
 
             fn description(&self) -> Result<crate::DeviceDescription, crate::Error> {
@@ -428,6 +464,19 @@ macro_rules! impl_platform_host {
                             d.supported_loopback_configs()
                                 .map(SupportedSimplexConfigsInner::$HostVariant)
                                 .map(SupportedSimplexConfigs)
+                        }
+                    )*
+                }
+            }
+
+            fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => {
+                            d.supported_duplex_configs()
+                                .map(SupportedDuplexConfigsInner::$HostVariant)
+                                .map(SupportedDuplexConfigs)
                         }
                     )*
                 }

@@ -42,7 +42,7 @@ use objc2_core_audio_types::{
 use objc2_core_foundation::{CFRetained, CFString};
 
 pub use super::enumerate::{
-    SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
+    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
 };
 use super::{
     DefaultOutputMonitor, DisconnectManager, Monitor, Stream, asbd_from_config, check_os_status,
@@ -122,6 +122,7 @@ impl DeviceTrait for Device {
     type SupportedInputConfigs = SupportedInputConfigs;
     type SupportedOutputConfigs = SupportedOutputConfigs;
     type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -130,6 +131,16 @@ impl DeviceTrait for Device {
 
     fn id(&self) -> Result<DeviceId, Error> {
         Device::id(self)
+    }
+
+    fn supports_input(&self) -> bool {
+        self.channel_count(kAudioObjectPropertyScopeInput)
+            .is_ok_and(|n| n > 0)
+    }
+
+    fn supports_output(&self) -> bool {
+        self.channel_count(kAudioObjectPropertyScopeOutput)
+            .is_ok_and(|n| n > 0)
     }
 
     fn supports_loopback(&self) -> bool {
@@ -351,13 +362,10 @@ impl Device {
         }
     }
 
-    // Logic re-used between `supported_input_configs` and `supported_output_configs`.
+    /// Sums the channels of all the device's buffers in `scope`.
     #[expect(clippy::cast_ptr_alignment)]
-    fn supported_configs(
-        &self,
-        scope: AudioObjectPropertyScope,
-    ) -> Result<SupportedOutputConfigs, Error> {
-        let mut property_address = AudioObjectPropertyAddress {
+    fn channel_count(&self, scope: AudioObjectPropertyScope) -> Result<usize, Error> {
+        let property_address = AudioObjectPropertyAddress {
             mSelector: kAudioDevicePropertyStreamConfiguration,
             mScope: scope,
             mElement: kAudioObjectPropertyElementMain,
@@ -394,7 +402,7 @@ impl Device {
             let n_buffers = core::ptr::read_unaligned(nb_ptr) as usize;
             // If there are no buffers, skip.
             if n_buffers == 0 {
-                return Ok(vec![].into_iter());
+                return Ok(0);
             }
 
             // Count the number of channels as the sum of all channels in all output buffers.
@@ -407,9 +415,28 @@ impl Device {
                 let buf: AudioBuffer = core::ptr::read_unaligned(buf_ptr);
                 n_channels += buf.mNumberChannels as usize;
             }
+            Ok(n_channels)
+        }
+    }
 
+    // Logic re-used between `supported_input_configs` and `supported_output_configs`.
+    fn supported_configs(
+        &self,
+        scope: AudioObjectPropertyScope,
+    ) -> Result<SupportedOutputConfigs, Error> {
+        let n_channels = self.channel_count(scope)?;
+        if n_channels == 0 {
+            return Ok(vec![].into_iter());
+        }
+
+        let property_address = AudioObjectPropertyAddress {
+            mSelector: kAudioDevicePropertyAvailableNominalSampleRates,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+
+        unsafe {
             // Get available sample rate ranges.
-            property_address.mSelector = kAudioDevicePropertyAvailableNominalSampleRates;
             // SAFETY: kAudioDevicePropertyAvailableNominalSampleRates is documented to return an
             // array of AudioValueRange.
             let ranges: Vec<AudioValueRange> =

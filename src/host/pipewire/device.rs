@@ -42,7 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::SupportedSimplexConfigs,
+    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -213,6 +213,7 @@ impl Hash for Device {
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn id(&self) -> Result<DeviceId, Error> {

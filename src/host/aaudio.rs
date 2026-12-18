@@ -156,7 +156,8 @@ struct BufferTuningState {
     mixer_bursts: AtomicI32,
 }
 
-use crate::iter::SupportedSimplexConfigs;
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
+
 pub type Devices = std::vec::IntoIter<Device>;
 
 impl Host {
@@ -568,6 +569,7 @@ where
 
 impl DeviceTrait for Device {
     type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -600,6 +602,18 @@ impl DeviceTrait for Device {
             Some(info) => info.id.to_string(),
         };
         Ok(DeviceId::new(crate::platform::HostId::AAudio, device_str))
+    }
+
+    fn supports_input(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Output)
+    }
+
+    fn supports_output(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Input)
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {

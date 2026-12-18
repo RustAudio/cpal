@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::sys;
-use crate::iter::SupportedSimplexConfigs;
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
 use crate::{
     ChannelCount, DeviceDescription, DeviceDescriptionBuilder, DeviceId, Error, ErrorKind,
     FrameCount, SampleFormat, SampleRate, SupportedBufferSize, SupportedStreamConfig,

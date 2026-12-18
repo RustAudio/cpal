@@ -15,7 +15,7 @@ use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceId, DuplexCallbackInfo,
     DuplexStreamConfig, Error, ErrorKind, InputDevices, OutputDevices, SAMPLE_RATE_48K,
     SAMPLE_RATE_CD, SampleFormat, SampleRate, SizedSample, StreamConfig, StreamInstant,
-    SupportedStreamConfig, SupportedStreamConfigRange,
+    SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
 };
 
 /// A [`Host`] provides access to the available audio devices on the system.
@@ -131,6 +131,8 @@ pub trait HostTrait {
 pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// The iterator type yielding supported simplex (input/ouput/loopback) stream formats.
     type SupportedSimplexConfigs: Iterator<Item = SupportedStreamConfigRange>;
+    /// The iterator type yielding supported duplex stream formats.
+    type SupportedDuplexConfigs: Iterator<Item = SupportedDuplexStreamConfigRange>;
 
     /// The stream type created by [`build_input_stream_raw`], [`build_output_stream_raw`],
     /// [`build_duplex_stream_raw`], and [`build_loopback_stream_raw`]
@@ -170,16 +172,10 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     fn id(&self) -> Result<DeviceId, Error>;
 
     /// True if the device supports audio input, otherwise false
-    fn supports_input(&self) -> bool {
-        self.supported_input_configs()
-            .is_ok_and(|mut iter| iter.next().is_some())
-    }
+    fn supports_input(&self) -> bool;
 
     /// True if the device supports audio output, otherwise false
-    fn supports_output(&self) -> bool {
-        self.supported_output_configs()
-            .is_ok_and(|mut iter| iter.next().is_some())
-    }
+    fn supports_output(&self) -> bool;
 
     /// True if the device supports reading what is being outputted, otherwise false
     fn supports_loopback(&self) -> bool {
@@ -240,6 +236,25 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
             "loopback streams are not supported by this host",
+        ))
+    }
+
+    /// An iterator yielding duplex stream configurations that are supported by the device.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::UnsupportedConfig`] if the backend could not determine what the device
+    ///   supports.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support duplex.
+    ///
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, Error> {
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "duplex streams are not supported by this host",
         ))
     }
 
