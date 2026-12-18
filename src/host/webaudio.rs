@@ -19,8 +19,8 @@ use futures_channel::mpsc;
 #[cfg(target_feature = "atomics")]
 use futures_util::StreamExt as _;
 
-type OutputDataCallbackArc = Arc<Mutex<dyn FnMut(&mut Data, &CallbackInfo) + Send>>;
 type InputDataCallbackArc = Arc<Mutex<dyn FnMut(&Data, &CallbackInfo) + Send>>;
+type OutputDataCallbackArc = Arc<Mutex<dyn FnMut(&mut Data, &CallbackInfo) + Send>>;
 type DuplexDataCallbackArc = Arc<Mutex<dyn FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send>>;
 type CaptureGraphResult = Result<
     (
@@ -47,7 +47,7 @@ use crate::{
     FrameCount, Sample, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     host::ErrorCallbackArc,
-    iter::{SupportedDuplexConfigs, SupportedDuplexConfigs},
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 

@@ -58,7 +58,7 @@ pub struct Stream {
 /// How often the main thread re-reads `outputLatency` to publish it to the worklet.
 const LATENCY_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
+use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
 
 // https://webaudio.github.io/web-audio-api/#dom-audioworkletnode-audioworkletnode
 const MIN_CHANNELS: ChannelCount = 1;

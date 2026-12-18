@@ -81,7 +81,7 @@ impl DeviceTrait for MyDevice {
     fn supports_output(&self) -> bool {
         true
     }
-  
+
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }

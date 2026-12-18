@@ -156,7 +156,7 @@ struct BufferTuningState {
     mixer_bursts: AtomicI32,
 }
 
-use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
+use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
 
 pub type Devices = std::vec::IntoIter<Device>;
 

@@ -22,7 +22,7 @@ use crate::{
         ErrorCallbackArc,
         com::{self, ComString},
     },
-    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 

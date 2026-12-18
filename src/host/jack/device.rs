@@ -6,11 +6,13 @@ use std::{
 
 use super::{JACK_SAMPLE_FORMAT, stream::Stream};
 use crate::{
-    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
     DeviceDirection, DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
     SampleFormat, SampleRate, StreamConfig, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange, duplex::validate_duplex_config, traits::DeviceTrait,
+    SupportedStreamConfigRange,
+    duplex::validate_duplex_config,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
+    traits::DeviceTrait,
 };
 
 const DEFAULT_NUM_CHANNELS: ChannelCount = 2;

@@ -42,7 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::{SupportedSimplexConfigs, SupportedDuplexConfigs},
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
