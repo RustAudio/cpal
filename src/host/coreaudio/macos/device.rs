@@ -502,11 +502,11 @@ impl Device {
         }
     }
 
-    fn supported_input_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         self.supported_configs(kAudioObjectPropertyScopeInput)
     }
 
-    fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         self.supported_configs(kAudioObjectPropertyScopeOutput)
     }
 
