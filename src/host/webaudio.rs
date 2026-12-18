@@ -67,13 +67,15 @@ struct OutputCallback {
 }
 
 impl OutputCallback {
-    fn clear_source(&self) {
-        if let Some(source) = self.source.borrow_mut().take() {
-            let source: &web_sys::AudioScheduledSourceNode = source.as_ref();
-            source.set_onended(None);
-            let _ = source.stop();
-            let _ = source.disconnect();
-        }
+    /// Detaches the `onended` listener from the last scheduled source and releases it.
+    ///
+    /// When the source has already ended this is all that is needed: a finished source with
+    /// no remaining references is released by the browser even while still connected.
+    fn take_source(&self) -> Option<web_sys::AudioBufferSourceNode> {
+        let source = self.source.borrow_mut().take()?;
+        let scheduled: &web_sys::AudioScheduledSourceNode = source.as_ref();
+        scheduled.set_onended(None);
+        Some(source)
     }
 }
 
@@ -84,7 +86,12 @@ impl Drop for OutputCallback {
                 window.clear_timeout_with_handle(id);
             }
         }
-        self.clear_source();
+        // The source may still be playing or scheduled when the stream drops, so silence it too.
+        if let Some(source) = self.take_source() {
+            let scheduled: &web_sys::AudioScheduledSourceNode = source.as_ref();
+            let _ = scheduled.stop();
+            let _ = source.disconnect();
+        }
     }
 }
 
@@ -730,12 +737,16 @@ impl DeviceTrait for Device {
                 output_callback
                     .closure
                     .borrow_mut()
-                    .replace(Closure::wrap_aborting(Box::new(move || {
+                    // Catch panics where unwinding is available, like the input and duplex
+                    // callbacks. `Weak<OutputCallback>` isn't `UnwindSafe` because of its
+                    // `RefCell`s, but unwinding releases their borrows; at worst a panic stops
+                    // this callback from rescheduling.
+                    .replace(Closure::wrap_assert_unwind_safe(Box::new(move || {
                         let Some(output_callback) = output_callback_handle.upgrade() else {
                             return;
                         };
                         output_callback.timeout_id.take();
-                        output_callback.clear_source();
+                        output_callback.take_source();
                         let now = ctx_handle.current_time();
 
                         // Keep the shared clock up to date so Stream::now() has a fresh value.

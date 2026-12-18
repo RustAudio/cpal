@@ -537,8 +537,9 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: nightly
           WASM_BINDGEN_TEST_WEBDRIVER_JSON: tests/webdriver.json
+          # Extends the job's RUSTFLAGS with the linker flags a threaded test binary needs.
           RUSTFLAGS: >-
-            -C target-feature=+atomics,+bulk-memory,+mutable-globals
+            ${{ env.RUSTFLAGS }}
             -C link-arg=--shared-memory
             -C link-arg=--max-memory=1073741824
             -C link-arg=--import-memory

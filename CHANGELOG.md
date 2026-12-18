@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **WASAPI**: Fix `I64` and `F64` incorrectly reported as supported output formats.
 - **WASAPI**: Fix a memory leak when enumerating devices.
 - **WASAPI**: Streams built with the `realtime` feature no longer leak an MMCSS registration when their audio thread exits.
+- **WebAudio**: Fix output callbacks being retained after a stream is dropped.
 
 ## [0.18.2] - 2026-08-16
 
