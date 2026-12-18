@@ -194,7 +194,6 @@ macro_rules! impl_platform_host {
         }
 
         #[derive(Clone)]
-        #[derive(Clone)]
         enum SupportedSimplexConfigsInner {
             $(
                 $(#[cfg($feat)])?
