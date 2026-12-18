@@ -123,14 +123,8 @@ jobs:
           packages: libasound2-dev libjack-jackd2-dev libjack-jackd2-0 libdbus-1-dev libpipewire-0.3-dev
 
       - name: Setup ASIO SDK
-        # Only rows that build ASIO need the SDK; `--all-features` enables it.
         if: runner.os == 'Windows' && contains(matrix.features, 'all-features')
-        run: |
-          curl -L -o asio.zip https://www.steinberg.net/asiosdk
-          7z x -oasio asio.zip
-          move asio\*\* asio\
-          choco install asio4all
-          choco install llvm
+        uses: ./.github/actions/setup-asio
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
