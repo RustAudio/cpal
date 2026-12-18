@@ -18,8 +18,8 @@ use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceId, Error, FrameCount, SampleFormat, StreamConfig,
     StreamInstant, SupportedStreamConfig,
     host::com,
-    traits::{DeviceTrait, HostTrait, StreamTrait},
     iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
+    traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
 mod device;
