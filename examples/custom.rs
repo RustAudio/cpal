@@ -8,10 +8,10 @@ use std::{
 };
 
 use cpal::{
-    CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
-    DeviceId, Error, ErrorKind, FrameCount, SampleFormat, SampleRate,
-    StreamConfig, StreamInstant, StreamTimestamp, SupportedBufferSize,
-    SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
+    CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceId, Error,
+    ErrorKind, FrameCount, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
+    SupportedBufferSize, SupportedDuplexStreamConfigRange, SupportedStreamConfig,
+    SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -249,10 +249,8 @@ fn main() -> Result<(), cpal::Error> {
         |_data: &mut [f32], _info| {
             // the user-supplied would write audio samples to `data` here
         },
-        |err| {
-            eprintln!("An error occured mid stream: {err}")
-        },
-        None
+        |err| eprintln!("An error occured mid stream: {err}"),
+        None,
     )?;
 
     stream.start()?;

@@ -33,9 +33,7 @@ fn main() -> Result<(), cpal::Error> {
                 rendered[..shared_channels].copy_from_slice(&captured[..shared_channels]);
             }
         },
-        |err| {
-            eprintln!("An error occured mid stream: {err}")
-        },
+        |err| eprintln!("An error occured mid stream: {err}"),
         None,
     )?;
 

@@ -12,7 +12,8 @@ use cpal::traits::{DeviceTrait, HostTrait};
 fn main() -> Result<(), cpal::Error> {
     // To print raw ALSA errors to stderr during enumeration, comment out the line below:
     #[cfg(target_os = "linux")]
-    let _silence_alsa_errors = alsa::Output::local_error_handler().expect("Failed to supress errors");
+    let _silence_alsa_errors =
+        alsa::Output::local_error_handler().expect("Failed to supress errors");
 
     println!("Supported hosts:\n  {:?}", cpal::ALL_HOSTS);
     println!("Available hosts:\n  {:?}\n", cpal::available_hosts());

@@ -9,7 +9,9 @@ const RECORDING_DUR: u64 = 3;
 fn main() -> anyhow::Result<()> {
     let host = cpal::default_host();
 
-    let device = host.default_input_device().expect("no default input device");
+    let device = host
+        .default_input_device()
+        .expect("no default input device");
     let config = device.default_input_config()?;
 
     let spec = hound::WavSpec {
@@ -19,7 +21,8 @@ fn main() -> anyhow::Result<()> {
         sample_format: hound::SampleFormat::Float,
     };
 
-    let capacity = config.sample_rate() as usize * config.channels() as usize * RECORDING_DUR as usize;
+    let capacity =
+        config.sample_rate() as usize * config.channels() as usize * RECORDING_DUR as usize;
     let buffer = Arc::new(Mutex::new(Vec::<f32>::with_capacity(capacity)));
     let sink = Arc::clone(&buffer);
 
@@ -31,9 +34,7 @@ fn main() -> anyhow::Result<()> {
             // please use a contention free ring buffer.
             sink.lock().unwrap().extend_from_slice(data);
         },
-        |err| {
-            eprintln!("An error occured mid stream: {err}")
-        },
+        |err| eprintln!("An error occured mid stream: {err}"),
         None,
     )?;
 

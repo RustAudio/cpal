@@ -1,7 +1,7 @@
 //! Outputs a continuous 440hz sine wave to the default output device for ~3s.
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::Error;
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 const TONE_FREQ: f32 = 440.0;
 const AMPLITUDE: f32 = 0.2;
@@ -9,7 +9,9 @@ const AMPLITUDE: f32 = 0.2;
 fn main() -> Result<(), Error> {
     let host = cpal::default_host();
 
-    let device = host.default_output_device().expect("No default output device");
+    let device = host
+        .default_output_device()
+        .expect("No default output device");
     let config = device.default_output_config()?;
 
     let channels = config.channels() as usize;
@@ -26,9 +28,7 @@ fn main() -> Result<(), Error> {
                 phase %= 1.0; // prevent float imprecision from endless growth
             }
         },
-        |err| {
-            eprintln!("An error occurred mid stream: {err}")
-        },
+        |err| eprintln!("An error occurred mid stream: {err}"),
         None,
     )?;
 
