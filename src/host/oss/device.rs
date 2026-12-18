@@ -1,0 +1,473 @@
+//! OSS device enumeration via OSS' `SysInfo`
+
+use std::{
+    fmt,
+    fmt::Display,
+    fs::File,
+    hash::{Hash, Hasher},
+    io,
+    os::fd::AsRawFd,
+    sync::{Arc, atomic::Ordering},
+};
+
+use crate::{
+    CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
+    DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, SampleFormat, StreamConfig,
+    SupportedStreamConfig, SupportedStreamConfigRange,
+    duplex::validate_duplex_config,
+    host::oss::stream,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
+    traits::DeviceTrait,
+    validate_stream_config,
+};
+
+use super::{
+    DEFAULT_DSP_PATH, DEFAULT_MIXER_PATH, default, error_from_io,
+    probe::{Mode, blocking_open_dsp, open_dsp, probe_configs},
+    stream::Control,
+    syscall::{self, OssSysInfo, SNDCTL_SYSINFO, ioctl_int, ioctl_ptr},
+};
+
+pub type Devices = std::vec::IntoIter<Device>;
+
+#[derive(Clone, Debug)]
+pub struct Device {
+    /// The full path to the device node to open (e.g. "/dev/dsp0" or "/dev/dsp")
+    pub(super) path: String,
+    /// Human-readable name from sndstat, (e.g. "Intel 82801I (ICH9) High Definition Audio Controller")
+    pub(super) desc: Option<String>,
+    pub(super) direction: DeviceDirection,
+}
+
+impl Display for Device {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Falls back to the path if the description is not available, which should never happen in practice.
+        write!(
+            f,
+            "{}",
+            self.description()
+                .map(|d| d.name().to_string())
+                .unwrap_or(self.path.clone())
+        )
+    }
+}
+
+impl PartialEq for Device {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+impl Eq for Device {}
+
+impl Hash for Device {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.path.hash(state);
+    }
+}
+
+fn get_device_name(path: &str) -> Result<String, Error> {
+    let fd = open_dsp(path, Mode::Read).map_err(|e| {
+        Error::with_message(
+            ErrorKind::DeviceNotAvailable,
+            format!("Failed to open device {path} for info: {e}"),
+        )
+    })?;
+
+    let mut audio_info = syscall::OssAudioInfo::current_fd();
+    if let Err(e) = syscall::ioctl_ptr(&fd, syscall::SNDCTL_AUDIOINFO, &mut audio_info) {
+        return Err(Error::with_message(
+            ErrorKind::DeviceNotAvailable,
+            format!("Failed to query device {path} for info: {e}"),
+        ));
+    };
+
+    audio_info.name().ok_or_else(|| {
+        Error::with_message(
+            ErrorKind::DeviceNotAvailable,
+            format!("Device {path} reported no name"),
+        )
+    })
+}
+
+impl Device {
+    fn supported_configs(&self, mode: Mode) -> Result<SupportedSimplexConfigs, Error> {
+        probe_configs(&self.path, mode)
+            .map(|r| r.into_iter())
+            .map_err(error_from_io)
+    }
+
+    fn build_simplex_stream_raw<F>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        mode: Mode,
+        timeout: Option<std::time::Duration>,
+        spawner: F,
+    ) -> Result<super::Stream, Error>
+    where
+        F: FnOnce(File, Arc<Control>, usize, StreamConfig, Option<i32>) + Send + 'static,
+    {
+        validate_stream_config(&config)?;
+        let initial_default_unit = if self.path == DEFAULT_DSP_PATH {
+            default::start_monitor()?;
+            Some(default::DEFAULT_UNIT.load(Ordering::Acquire))
+        } else {
+            None
+        };
+
+        let is_input = matches!(mode, Mode::Read); // this method is only called with Read or Write, never duplex
+        let dir_label = if is_input { "in" } else { "out" };
+
+        // Open and configure first, before dispatching to the worker thread, so errors can be returned here
+        let fd = blocking_open_dsp(&self.path, mode, timeout)?;
+        let (period_bytes, buf_size) =
+            stream::configure_simplex(&fd, &config, sample_format, is_input)?;
+
+        let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
+        let worker_ctl = control.clone();
+
+        let worker = std::thread::Builder::new()
+            .name(format!("cpal_oss_{dir_label}"))
+            .spawn(move || spawner(fd, worker_ctl, period_bytes, config, initial_default_unit))
+            .map_err(|e| {
+                Error::with_message(
+                    ErrorKind::ResourceExhausted,
+                    format!("Failed to create OSS {dir_label}put worker thread: {e}"),
+                )
+            })?;
+
+        Ok(super::Stream {
+            control,
+            worker: Some(worker),
+            direction: mode,
+        })
+    }
+}
+
+impl DeviceTrait for Device {
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
+    type Stream = super::Stream;
+
+    fn description(&self) -> Result<DeviceDescription, Error> {
+        // infallible, in this order:
+        // audioinfo name
+        // desc from sndstat
+        // path
+        let name = get_device_name(&self.path)
+            .unwrap_or_else(|_| self.desc.clone().unwrap_or_else(|| self.path.clone()));
+
+        let builder = DeviceDescriptionBuilder::new(name)
+            .address(&self.path)
+            .direction(self.direction);
+        // .extended(lines); extra lines from /dev/sndstat
+
+        Ok(builder.build())
+    }
+
+    fn id(&self) -> Result<crate::DeviceId, Error> {
+        // FreeBSD has no persistent device IDs unfortunately.
+        // They simply leave the OSS spec for handle empty.
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "FreeBSD OSS has no persistent device IDs",
+        ))
+    }
+
+    fn supports_input(&self) -> bool {
+        matches!(
+            self.direction,
+            DeviceDirection::Input | DeviceDirection::Duplex
+        )
+    }
+
+    fn supports_output(&self) -> bool {
+        matches!(
+            self.direction,
+            DeviceDirection::Output | DeviceDirection::Duplex
+        )
+    }
+
+    /// Whether or not the driver reports true native duplex for this device.
+    /// Any failure to open or query returns false.
+    fn supports_duplex(&self) -> bool {
+        let Ok(fd) = open_dsp(&self.path, Mode::ReadWrite) else {
+            return false;
+        };
+        let Ok(caps) = ioctl_int(&fd, syscall::SNDCTL_DSP_GETCAPS, 0) else {
+            return false;
+        };
+        (caps & syscall::PCM_CAP_DUPLEX) != 0
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        if !self.supports_input() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        self.supported_configs(Mode::Read)
+    }
+
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        if !self.supports_output() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        self.supported_configs(Mode::Write)
+    }
+
+    // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
+    // with `SupportedStreamConfigRange::cmp_default_heuristics`.
+    fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
+        if !self.supports_input() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        sort_default_heuristics(self.supported_input_configs()?)
+    }
+
+    // OSS doesn't really have a concept of default stream formats, so we sort all supported ones
+    // with `SupportedStreamConfigRange::cmp_default_heuristics`.
+    fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
+        if !self.supports_output() {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        sort_default_heuristics(self.supported_output_configs()?)
+    }
+
+    fn build_input_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.build_simplex_stream_raw(
+            config,
+            sample_format,
+            Mode::Read,
+            timeout,
+            move |fd, control, period_bytes, config, default_unit| {
+                stream::input_loop(
+                    fd,
+                    control,
+                    period_bytes,
+                    data_callback,
+                    error_callback,
+                    sample_format,
+                    config,
+                    default_unit,
+                )
+            },
+        )
+    }
+
+    fn build_output_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&mut Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.build_simplex_stream_raw(
+            config,
+            sample_format,
+            Mode::Write,
+            timeout,
+            move |fd, control, period_bytes, config, default_unit| {
+                stream::output_loop(
+                    fd,
+                    control,
+                    period_bytes,
+                    data_callback,
+                    error_callback,
+                    sample_format,
+                    config,
+                    default_unit,
+                )
+            },
+        )
+    }
+
+    // [NOTE]: OSS duplex streams must have the same input and output sample format,
+    // this is a limitation of the host itself.
+    fn build_duplex_stream_raw<D, E>(
+        &self,
+        config: DuplexStreamConfig,
+        input_sample_format: SampleFormat,
+        output_sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        validate_duplex_config(&config)?;
+
+        if input_sample_format != output_sample_format {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedConfig,
+                "OSS duplex must share the same sample format between input and output",
+            ));
+        }
+
+        let sample_format = input_sample_format;
+
+        // Open and configure first, before dispatching to the worker thread, so errors can be returned here
+        let fd = blocking_open_dsp(&self.path, Mode::ReadWrite, timeout)?;
+        // [RESEARCH] Should these be allowed to differ?
+        let (in_period_bytes, out_period_bytes, buf_size) =
+            stream::configure_duplex(&fd, &config, sample_format)?;
+
+        let control = Arc::new(Control::new(buf_size));
+        let fd_id = fd.as_raw_fd();
+        control.set_fd(fd_id);
+        let _ = syscall::ioctl_int_fd(fd_id, syscall::SNDCTL_DSP_SETTRIGGER, 0);
+        let worker_ctl = control.clone();
+
+        let worker = std::thread::Builder::new()
+            .name("cpal_oss_dup".into())
+            .spawn(move || {
+                stream::duplex_loop(
+                    fd,
+                    worker_ctl,
+                    in_period_bytes,
+                    out_period_bytes,
+                    data_callback,
+                    error_callback,
+                    sample_format,
+                    config,
+                );
+            })
+            .map_err(|e| {
+                Error::with_message(
+                    ErrorKind::ResourceExhausted,
+                    format!("Failed to create OSS duplex worker thread: {e}"),
+                )
+            })?;
+
+        Ok(super::Stream {
+            control,
+            worker: Some(worker),
+            direction: Mode::ReadWrite,
+        })
+    }
+}
+
+/// Return the default device (the /dev/dsp virtual node)
+pub fn default_device() -> Device {
+    Device {
+        path: DEFAULT_DSP_PATH.to_owned(),
+        desc: Some("Default Audio Device".to_owned()),
+        direction: detect_direction(DEFAULT_DSP_PATH),
+    }
+}
+
+/// **Note**: This could fail when the device is busy, which is suboptimal.
+///
+/// The alternative is a full `AudioInfo` parsing, which also raises the minimum
+/// version floor to the latest.
+///
+/// this also isn't very idiomatic or cheap
+fn detect_direction(path: &str) -> DeviceDirection {
+    match (open_dsp(path, Mode::Read), open_dsp(path, Mode::Write)) {
+        (Ok(_), Ok(_)) => DeviceDirection::Duplex,
+        (Ok(_), Err(_)) => DeviceDirection::Input,
+        (Err(_), Ok(_)) => DeviceDirection::Output,
+        _ => DeviceDirection::Unknown,
+    }
+}
+
+fn sort_default_heuristics(
+    configs: SupportedSimplexConfigs,
+) -> Result<SupportedStreamConfig, Error> {
+    configs
+        .max_by(SupportedStreamConfigRange::cmp_default_heuristics)
+        .map(|f| {
+            f.try_with_standard_sample_rate()
+                .unwrap_or_else(|| f.with_max_sample_rate())
+        })
+        .ok_or(Error::new(ErrorKind::BackendError))
+}
+
+/// Calls `SNDCTL_SYSINFO` to get the number of devices, then calls `SNDCTL_AUDIOINFO` for each device to get its name and direction.
+///
+/// There is a chocie of files to open this on, /dev/mixer seems the best, as it is cheap to call (calling an ioctl on /dev/dsp opens
+/// the device, whereas /dev/mixer is simply a control node), and it is always present when there is atleast one soundcard present.
+pub fn devices() -> Result<Devices, Error> {
+    // these unfortunately can be sparsely populated, but it is very unlikely, and not be much
+    let max_dev_unit = device_count()?;
+
+    if max_dev_unit <= 0 {
+        return Err(Error::with_message(
+            ErrorKind::BackendError,
+            "OssSysInfo reported a bogus device count",
+        ));
+    }
+
+    let devices: Vec<Device> = (0..max_dev_unit)
+        .filter_map(|unit| {
+            let path = format!("/dev/dsp{unit}");
+            if std::path::Path::new(&path).exists() {
+                let desc = get_device_name(&path).ok();
+                let direction = detect_direction(&path);
+                Some(Device {
+                    path,
+                    desc,
+                    direction,
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    Ok(devices.into_iter())
+}
+
+pub fn device_count() -> Result<i32, Error> {
+    let f = match File::open(DEFAULT_MIXER_PATH) {
+        Ok(f) => f,
+        Err(e) => {
+            if e.kind() == io::ErrorKind::NotFound {
+                return Ok(0);
+            }
+
+            if e.kind() == io::ErrorKind::PermissionDenied {
+                return Err(Error::new(ErrorKind::PermissionDenied));
+            }
+
+            return Err(error_from_io(e)); // catchall, could have odd results, but should be rare
+        }
+    };
+
+    let mut info: OssSysInfo = unsafe { std::mem::zeroed() };
+    let r = ioctl_ptr(&f, SNDCTL_SYSINFO, &mut info);
+
+    match r {
+        Ok(_) => Ok(info.numaudios),
+        Err(e) => {
+            if e.kind() == io::ErrorKind::PermissionDenied {
+                return Err(Error::new(ErrorKind::PermissionDenied));
+            } // I don't think this can happen
+            Err(error_from_io(e))
+        }
+    }
+}

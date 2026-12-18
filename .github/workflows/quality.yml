@@ -101,6 +101,12 @@ jobs:
             features: --features wasm-bindgen
             os: ubuntu-latest
 
+          # FreeBSD - sound(4) OSS host
+          - target: x86_64-unknown-freebsd
+            name: FreeBSD default
+            features: ""
+            os: ubuntu-latest
+
     name: clippy-${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
