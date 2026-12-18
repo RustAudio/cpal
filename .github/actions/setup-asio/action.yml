@@ -12,3 +12,11 @@ runs:
         move asio\*\* asio\
         choco install asio4all
         choco install llvm
+
+    - name: Install LLVM 22
+      shell: pwsh
+      run: choco install llvm --version=22.1.8 -y --no-progress
+
+    - name: Point bindgen at LLVM 22
+      shell: pwsh
+      run: echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV

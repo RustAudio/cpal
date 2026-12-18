@@ -2,7 +2,7 @@ name: Code Quality
 
 on:
   push:
-    branches: [master, develop]
+    branches: [master, develop, asio-sys-ci-fix]
     paths-ignore:
       - "**.md"
       - "docs/**"
