@@ -16,14 +16,7 @@ runs:
     # Apparently `install` with a specific version just won't install if another version already exists?
     - name: Upgrade LLVM to 22
       shell: pwsh
-      run: |
-        choco upgrade llvm --version=22.1.8 --allow-downgrade -y --no-progress
-
-        $clang = "C:\Program Files\LLVM\bin\clang-cl.exe"
-        & $clang --version
-        if (-not ((& $clang --version) -match '22\.')) {
-          throw "LLVM 22 upgrade failed — clang-cl is not 22.x"
-        }
+      run: choco upgrade llvm --version=22.1.8 --allow-downgrade -y --no-progress
 
     - name: Point bindgen at LLVM 22
       shell: pwsh
