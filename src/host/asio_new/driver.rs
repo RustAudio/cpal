@@ -15,7 +15,6 @@ use self::callbacks::Callbacks;
 use crate::ErrorKind::*;
 use crate::*;
 
-use super::SupportedConfigs;
 use super::buffer::{self, In, Out, Buffer};
 use super::utils::{
     Barrier, CpalResult, Decorate, DoubleBuffer, Monotonizer, err, sample_format_asio2cpal,
@@ -296,7 +295,7 @@ impl Session {
         true
     }
 
-    pub fn supported_configs<const INPUT: bool>(&self) -> CpalResult<SupportedConfigs> {
+    pub fn supported_configs<const INPUT: bool>(&self) -> CpalResult<SupportedSimplexConfigs> {
         let ch_count             = self.driver.channel_count::<INPUT>()?;
         let (min_rate, max_rate) = self.driver.sample_rates()?;
         let buf_size             = self.driver.supported_buffer_size();
