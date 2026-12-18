@@ -221,7 +221,10 @@ fn canonical_pcm_id(pcm_id: &str) -> String {
 
 impl From<alsa::Error> for Error {
     fn from(err: alsa::Error) -> Self {
-        match err.errno() {
+        // `alsa::Error` stores a negative errno for calls that return ALSA's error code directly
+        // (such as `Pcm::revents`), but a positive errno for errors raised through `acheck!`.
+        // Normalize the sign before mapping so both forms yield the same `ErrorKind`.
+        match err.errno().unsigned_abs() as libc::c_int {
             libc::ENODEV | libc::ENOENT | LIBC_ENOTSUPP => ErrorKind::DeviceNotAvailable.into(),
             libc::EPERM | libc::EACCES => ErrorKind::PermissionDenied.into(),
             libc::EBUSY | libc::EAGAIN => ErrorKind::DeviceBusy.into(),
