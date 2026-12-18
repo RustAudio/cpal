@@ -514,6 +514,17 @@ impl Device {
         &self,
         scope: AudioObjectPropertyScope,
     ) -> Result<SupportedStreamConfig, Error> {
+        #[allow(non_upper_case_globals)]
+        if !matches!(
+            scope,
+            kAudioObjectPropertyScopeInput | kAudioObjectPropertyScopeOutput
+        ) {
+            return Err(Error::with_message(
+                ErrorKind::BackendError, // internal error, this function should never be called with any other scope
+                "Unexpected audio property scope",
+            ));
+        }
+
         let property_address = AudioObjectPropertyAddress {
             mSelector: kAudioDevicePropertyStreamFormat,
             mScope: scope,
@@ -557,16 +568,6 @@ impl Device {
                 }
             };
 
-            #[allow(non_upper_case_globals)]
-            match scope {
-                kAudioObjectPropertyScopeInput | kAudioObjectPropertyScopeOutput => {}
-                _ => {
-                    return Err(Error::with_message(
-                        ErrorKind::UnsupportedOperation,
-                        "Unexpected audio property scope",
-                    ));
-                }
-            }
             let buffer_size = get_io_buffer_frame_size_range(self.audio_device_id)?;
 
             let config = SupportedStreamConfig {
