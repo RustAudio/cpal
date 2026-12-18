@@ -130,8 +130,6 @@ impl Drop for CaptureHandles {
 
 use crate::host::{is_get_user_media_available, request_microphone, stop_tracks};
 
-pub use crate::iter::SupportedSimplexConfigs;
-
 // https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createbuffer
 const MIN_CHANNELS: ChannelCount = 1;
 const MAX_CHANNELS: ChannelCount = 32;
