@@ -1,4 +1,5 @@
 use std::{
+    mem::ManuallyDrop,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -29,6 +30,7 @@ use crate::{
 };
 
 mod device;
+mod duplex;
 pub mod enumerate;
 mod format;
 mod loopback;
@@ -504,13 +506,23 @@ impl Monitor for DefaultOutputMonitor {
     }
 }
 
+/// The duplex render callback's refcon, from `Box::into_raw`. Only CoreAudio's render thread
+/// dereferences it, and `StreamInner::drop` stops the audio unit before freeing it.
+struct DuplexCallbackPtr(*mut duplex::DuplexProcWrapper);
+
+// SAFETY: see `DuplexCallbackPtr`; no thread but the render thread touches it while it runs.
+unsafe impl Send for DuplexCallbackPtr {}
+
 struct StreamInner {
     playing: bool,
-    audio_unit: AudioUnit,
+    /// Dropped explicitly, before `duplex_callback_ptr` is freed.
+    audio_unit: ManuallyDrop<AudioUnit>,
     // Track the device with which the audio unit was spawned
     _device_id: AudioDeviceID,
     /// Manage the lifetime of the aggregate device used for loopback recording
     _loopback_device: Option<LoopbackDevice>,
+    /// `None` for input- or output-only streams.
+    duplex_callback_ptr: Option<DuplexCallbackPtr>,
 }
 
 impl StreamInner {
@@ -535,6 +547,24 @@ impl StreamInner {
     }
 }
 
+impl Drop for StreamInner {
+    fn drop(&mut self) {
+        // SAFETY: dropped once, never used again. Dropping stops the render callback.
+        unsafe {
+            ManuallyDrop::drop(&mut self.audio_unit);
+        }
+
+        if let Some(DuplexCallbackPtr(ptr)) = self.duplex_callback_ptr.take() {
+            if !ptr.is_null() {
+                // SAFETY: from `Box::into_raw`, and the render thread was stopped above.
+                unsafe {
+                    drop(Box::from_raw(ptr));
+                }
+            }
+        }
+    }
+}
+
 pub struct Stream {
     inner: Arc<Mutex<StreamInner>>,
     monitor: Box<dyn Monitor>,
@@ -542,6 +572,8 @@ pub struct Stream {
     // Shared with the reroute monitor so stop() sees the current depth. Zero on capture: no drain.
     drain_frames: Arc<AtomicUsize>,
     sample_rate: SampleRate,
+    /// Set on `start()` so the sample-clock jump across a pause isn't reported as an xrun.
+    clock_reset: Arc<AtomicBool>,
 }
 
 impl Stream {
@@ -551,6 +583,7 @@ impl Stream {
         draining: Arc<AtomicBool>,
         drain_frames: Arc<AtomicUsize>,
         sample_rate: SampleRate,
+        clock_reset: Arc<AtomicBool>,
     ) -> Self {
         Self {
             inner,
@@ -558,6 +591,7 @@ impl Stream {
             draining,
             drain_frames,
             sample_rate,
+            clock_reset,
         }
     }
 
@@ -576,6 +610,7 @@ impl Drop for Stream {
 impl StreamTrait for Stream {
     fn start(&self) -> Result<(), Error> {
         self.draining.store(false, Ordering::Relaxed);
+        self.clock_reset.store(true, Ordering::Relaxed);
         self.inner
             .lock()
             .map_err(|_| Error::with_message(ErrorKind::StreamInvalidated, "Stream lock poisoned"))?
