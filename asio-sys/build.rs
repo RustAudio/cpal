@@ -114,6 +114,7 @@ fn create_lib(cpal_asio_dir: &Path) {
 
     // build the asio lib
     cc::Build::new()
+        .include(cpal_asio_dir)
         .include(format!("{}/{}", cpal_asio_dir.display(), "host"))
         .include(format!("{}/{}", cpal_asio_dir.display(), "common"))
         .include(format!("{}/{}", cpal_asio_dir.display(), "host/pc"))
@@ -193,6 +194,7 @@ fn create_bindings(cpal_asio_dir: &PathBuf) {
         .clang_arg("-x")
         .clang_arg("c++")
         .clang_arg("-std=c++14")
+        .clang_arg(format!("-I{}", cpal_asio_dir.display()))
         .clang_arg(format!("-I{}/{}", cpal_asio_dir.display(), "host/pc"))
         .clang_arg(format!("-I{}/{}", cpal_asio_dir.display(), "host"))
         .clang_arg(format!("-I{}/{}", cpal_asio_dir.display(), "common"))

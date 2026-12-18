@@ -11,7 +11,7 @@ For higher-level audio playback and capture, consider [Rodio](https://github.com
 - Enumerate audio hosts, devices, and their supported stream configurations.
 - Look up devices by stable ID or by default input/output role.
 - Inspect device metadata: name, manufacturer, type, and bus type.
-- Build input and output streams with compile-time or runtime sample formats.
+- Build input, output, duplex, and loopback streams with compile-time or runtime sample formats.
 - Play, pause, and query the buffer size and clock of a stream.
 
 ## Supported Platforms
@@ -19,6 +19,7 @@ For higher-level audio playback and capture, consider [Rodio](https://github.com
 | Platform | Default Backend | Optional Backends |
 | -------- | --------------- | ----------------- |
 | Android | AAudio | - |
+| FreeBSD | OSS | JACK, PipeWire, PulseAudio |
 | BSD | ALSA | JACK, PipeWire, PulseAudio |
 | iOS | CoreAudio | - |
 | Linux | ALSA | JACK, PipeWire, PulseAudio |
@@ -49,6 +50,7 @@ The minimum Rust version (MSRV) and minimum operating system / runtime version b
 | CoreAudio | tvOS | nightly | — |
 | CoreAudio | visionOS | 1.85 | — |
 | JACK | Linux, BSD, macOS, Windows | 1.88 | — |
+| OSS | FreeBSD | 1.85 | FreeBSD 8.0 |
 | PipeWire | Linux, BSD | 1.85 | PipeWire 0.3.53 |
 | PulseAudio | Linux, BSD | 1.88 | — |
 | WASAPI / ASIO | Windows | 1.85 | Windows 10 |

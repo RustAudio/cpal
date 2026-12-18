@@ -77,7 +77,7 @@ jobs:
             features: ""
             os: macOS-latest
 
-          # Android - Oboe backend
+          # Android - AAudio backend
           - target: armv7-linux-androideabi
             name: Android
             features: --features realtime
@@ -99,6 +99,12 @@ jobs:
           - target: wasm32-unknown-emscripten
             name: WASM-emscripten
             features: --features wasm-bindgen
+            os: ubuntu-latest
+
+          # FreeBSD - sound(4) OSS host
+          - target: x86_64-unknown-freebsd
+            name: FreeBSD default
+            features: ""
             os: ubuntu-latest
 
     name: clippy-${{ matrix.name }}

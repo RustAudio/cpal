@@ -10,8 +10,8 @@ use std::{
 use cpal::{
     CallbackInfo, ChannelCount, Data, Device, DeviceDescription, DeviceDescriptionBuilder,
     DeviceId, Error, ErrorKind, FrameCount, FromSample, Sample, SampleFormat, Stream, StreamConfig,
-    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange,
+    StreamInstant, StreamTimestamp, SupportedBufferSize, SupportedDuplexStreamConfigRange,
+    SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -62,9 +62,8 @@ impl HostTrait for MyHost {
 }
 
 impl DeviceTrait for MyDevice {
-    type SupportedInputConfigs = std::iter::Empty<SupportedStreamConfigRange>;
-    type SupportedOutputConfigs = std::iter::Once<SupportedStreamConfigRange>;
-    type SupportedLoopbackConfigs = std::iter::Empty<SupportedStreamConfigRange>;
+    type SupportedSimplexConfigs = std::iter::Once<SupportedStreamConfigRange>;
+    type SupportedDuplexConfigs = std::iter::Empty<SupportedDuplexStreamConfigRange>;
     type Stream = MyStream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -75,11 +74,19 @@ impl DeviceTrait for MyDevice {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
-        Ok(std::iter::empty())
+    fn supports_input(&self) -> bool {
+        false
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supports_output(&self) -> bool {
+        true
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        Err(Error::new(ErrorKind::UnsupportedOperation))
+    }
+
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Ok(std::iter::once(SupportedStreamConfigRange::new(
             CHANNEL_COUNT,
             44100,

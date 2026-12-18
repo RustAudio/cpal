@@ -22,7 +22,7 @@ use crate::{
         ErrorCallbackArc,
         com::{self, ComString},
     },
-    iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs},
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -86,9 +86,8 @@ pub struct Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -111,15 +110,15 @@ impl DeviceTrait for Device {
         self.data_flow() == Audio::eRender
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_output_configs(self)
     }
 
-    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_loopback_configs(self)
     }
 
@@ -660,7 +659,7 @@ impl Device {
     // number of channels seems to be supported. Any, more or less returns an invalid
     // parameter error. Thus, we just assume that the default number of channels is the only
     // number supported.
-    fn supported_formats(&self) -> Result<SupportedInputConfigs, Error> {
+    fn supported_formats(&self) -> Result<SupportedSimplexConfigs, Error> {
         // initializing COM because we call `CoTaskMemFree` to release the format.
         com::com_initialized();
 
@@ -765,7 +764,7 @@ impl Device {
         }
     }
 
-    pub fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
+    pub fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         if self.data_flow() != Audio::eCapture {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
@@ -775,7 +774,7 @@ impl Device {
         self.supported_formats()
     }
 
-    pub fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    pub fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         if self.data_flow() != Audio::eRender {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
@@ -786,7 +785,7 @@ impl Device {
         self.supported_formats()
     }
 
-    pub fn supported_loopback_configs(&self) -> Result<SupportedLoopbackConfigs, Error> {
+    pub fn supported_loopback_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         if self.data_flow() != Audio::eRender {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
