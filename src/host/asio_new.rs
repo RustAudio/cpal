@@ -5,6 +5,7 @@
 use self::driver::Session;
 use self::utils::CpalResult;
 use crate::ErrorKind::*;
+use crate::iter::SupportedSimplexConfigs;
 use crate::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crate::*;
 use azo::driver::Metadata;

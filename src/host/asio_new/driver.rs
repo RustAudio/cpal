@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tap::Pipe;
 
 use self::callbacks::Callbacks;
+use crate::iter::SupportedSimplexConfigs;
 use crate::ErrorKind::*;
 use crate::*;
 

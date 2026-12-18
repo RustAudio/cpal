@@ -5,11 +5,10 @@ use std::{
 };
 
 use super::sys;
-use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
 use crate::{
     ChannelCount, DeviceDescription, DeviceDescriptionBuilder, DeviceId, Error, ErrorKind,
     FrameCount, SampleFormat, SampleRate, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange, host::com,
+    SupportedStreamConfigRange, host::com, iter::SupportedSimplexConfigs,
 };
 
 /// An ASIO Device
