@@ -19,7 +19,7 @@ use crate::{
     DeviceId, Error, ErrorKind, FrameCount, HostId, SampleFormat, SampleRate, StreamConfig,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     error::ResultExt,
-    iter::SupportedDuplexConfigs,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait},
 };
 
@@ -274,9 +274,7 @@ fn default_config_from_spec(
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-    type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-    type SupportedLoopbackConfigs = crate::iter::SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
@@ -288,7 +286,7 @@ impl DeviceTrait for Device {
         matches!(self, Device::Sink { .. })
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !matches!(self, Device::Source { .. }) {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
@@ -298,7 +296,7 @@ impl DeviceTrait for Device {
         Ok(supported_config_ranges(false).into_iter())
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !matches!(self, Device::Sink { .. }) {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
