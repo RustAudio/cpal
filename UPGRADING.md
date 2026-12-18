@@ -13,6 +13,7 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
 - [ ] If you implement a custom host, merge input/output/loopback config types into `DeviceTrait::SupportedSimplexConfigs`.
+- [ ] If you implement a custom host, add a `DeviceTrait::SupportedDuplexConfigs` type.
 - [ ] If you implement a custom host, implement `DeviceTrait::supports_input` and `supports_output`.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
@@ -156,7 +157,18 @@ let host = cpal::default_host();
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
 [`SupportedSimplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedSimplexConfigs
 
-## 7. Loopback specific API added.
+## 8. `DeviceTrait::SupportedDuplexConfigs` type formed.
+
+**What changed:** `DeviceTrait` has a new iterator type: `SupportedDuplexConfigs`.
+
+**Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
+
+**Why:** Previously, `DeviceTrait` had no `supported_duplex_configs`, it has now been added, leading to the need for a new iter type.
+
+[`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+[`SupportedDuplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedDuplexConfigs
+
+## 9. Loopback specific API added.
 
 **What changed:** A loopback-specfic API was added, allowing streams to be explicitely opened as loopback.
 
@@ -164,7 +176,7 @@ let host = cpal::default_host();
 
 [`build_loopback_stream`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#method.build_loopback_stream
 
-## 8. `DeviceTrait::supports_input` and `supports_output` are now required
+## 10. `DeviceTrait::supports_input` and `supports_output` are now required
 
 **What changed:** [`supports_input`] and [`supports_output`] no longer have default implementations.
 
