@@ -24,7 +24,7 @@ fn main() -> Result<(), cpal::Error> {
     let shared_channels = input_channels.min(output_channels);
 
     let stream = device.build_duplex_stream(
-        config.into(),
+        config,
         move |input: &[f32], output: &mut [f32], _info| {
             for (captured, rendered) in input
                 .chunks(input_channels)
