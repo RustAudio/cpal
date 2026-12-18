@@ -4,9 +4,9 @@
 
 use self::driver::Session;
 use self::utils::CpalResult;
-use crate::ErrorKind::*;
-use crate::iter::SupportedSimplexConfigs;
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
 use crate::traits::{DeviceTrait, HostTrait, StreamTrait};
+use crate::ErrorKind::*;
 use crate::*;
 use azo::driver::Metadata;
 use std::fmt;
