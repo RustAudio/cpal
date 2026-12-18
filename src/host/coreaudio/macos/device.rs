@@ -41,9 +41,6 @@ use objc2_core_audio_types::{
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
-pub use super::enumerate::{
-    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-};
 use super::{
     DefaultOutputMonitor, DisconnectManager, Monitor, Stream, asbd_from_config, check_os_status,
     format::{set_physical_format, set_sample_rate},
@@ -61,6 +58,7 @@ use crate::{
         equilibrium::fill_equilibrium,
         frames_to_duration, try_emit_error,
     },
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -119,9 +117,7 @@ fn get_io_buffer_frame_size_range(device_id: AudioDeviceID) -> Result<SupportedB
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
@@ -148,15 +144,15 @@ impl DeviceTrait for Device {
         self.supports_output()
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_output_configs(self)
     }
 
-    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         // Loopback taps the device's output, so they share configs
         self.supported_output_configs()
     }
