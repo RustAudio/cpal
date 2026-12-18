@@ -1,4 +1,4 @@
-//! OSS device enumeration via raw text parsing of /dev/sndstat.
+//! OSS device enumeration via OSS' `SysInfo`
 
 use std::{
     fmt,
@@ -13,8 +13,12 @@ use std::{
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceDescriptionBuilder, DeviceDirection,
     DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind, SampleFormat, StreamConfig,
-    SupportedStreamConfig, SupportedStreamConfigRange, duplex::validate_duplex_config,
-    host::oss::stream, traits::DeviceTrait, validate_stream_config,
+    SupportedStreamConfig, SupportedStreamConfigRange,
+    duplex::validate_duplex_config,
+    host::oss::stream,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
+    traits::DeviceTrait,
+    validate_stream_config,
 };
 
 use super::{
@@ -25,7 +29,6 @@ use super::{
 };
 
 pub type Devices = std::vec::IntoIter<Device>;
-type SupportedSimplexConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 
 #[derive(Clone, Debug)]
 pub struct Device {
@@ -146,9 +149,8 @@ impl Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedSimplexConfigs;
-    type SupportedOutputConfigs = SupportedSimplexConfigs;
-    type SupportedLoopbackConfigs = SupportedSimplexConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = super::Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -202,7 +204,7 @@ impl DeviceTrait for Device {
         (caps & syscall::PCM_CAP_DUPLEX) != 0
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_input() {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
@@ -210,7 +212,7 @@ impl DeviceTrait for Device {
         self.supported_configs(Mode::Read)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_output() {
             return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
