@@ -419,10 +419,10 @@ impl Device {
     fn supported_configs(
         &self,
         scope: AudioObjectPropertyScope,
-    ) -> Result<SupportedOutputConfigs, Error> {
+    ) -> Result<SupportedSimplexConfigs, Error> {
         let n_channels = self.channel_count(scope)?;
         if n_channels == 0 {
-            return Ok(vec![].into_iter());
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
         }
 
         let property_address = AudioObjectPropertyAddress {
