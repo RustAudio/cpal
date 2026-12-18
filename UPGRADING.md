@@ -12,7 +12,8 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 - [ ] Remove any calls to the deprecated `assert_stream_send!` and `assert_stream_sync!` macros.
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
-- [ ] If you implement a custom host, add a `SupportedLoopbackConfigs` type.
+- [ ] If you implement a custom host, merge input/output/loopback config types into `DeviceTrait::SupportedSimplexConfigs`.
+- [ ] If you implement a custom host, add a `DeviceTrait::SupportedDuplexConfigs` type.
 - [ ] If you implement a custom host, implement `DeviceTrait::supports_input` and `supports_output`.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
@@ -145,18 +146,29 @@ let host = cpal::default_host();
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
 
-## 7. `SupportedLoopbackConfigs` type added.
+## 7. `DeviceTrait::SupportedSimplexConfigs` type formed.
 
-**What changed:** A loopback-specfic API was added, including a new required type on `DeviceTrait`
+**What changed:** `SupportedInput/Output/LoopbackConfigs` types were merged into a single `DeviceTrait::SupportedSimplexConfigs`.
 
 **Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
 
-**Why:** Loopback streams could become inaccessible on devices which supported input aswell as output. This explicitely makes it clear what happens, and always makes it accesible.
+**Why:** After a Loopback-specific API was added, the `SupportedInput/Output/LoopbackConfigs` types proved combersome, and have thus been merged into a single `DeviceTrait::SupportedSimplexConfigs`.
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+[`SupportedSimplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedSimplexConfigs
 
+## 8. `DeviceTrait::SupportedDuplexConfigs` type formed.
 
-## 7. Loopback specific API added.
+**What changed:** `DeviceTrait` has a new iterator type: `SupportedDuplexConfigs`.
+
+**Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
+
+**Why:** Previously, `DeviceTrait` had no `supported_duplex_configs`, it has now been added, leading to the need for a new iter type.
+
+[`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+[`SupportedDuplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedDuplexConfigs
+
+## 9. Loopback specific API added.
 
 **What changed:** A loopback-specfic API was added, allowing streams to be explicitely opened as loopback.
 
@@ -164,7 +176,7 @@ let host = cpal::default_host();
 
 [`build_loopback_stream`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#method.build_loopback_stream
 
-## 8. `DeviceTrait::supports_input` and `supports_output` are now required
+## 10. `DeviceTrait::supports_input` and `supports_output` are now required
 
 **What changed:** [`supports_input`] and [`supports_output`] no longer have default implementations.
 

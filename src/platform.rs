@@ -55,8 +55,8 @@ pub use crate::host::custom::{Device as CustomDevice, Host as CustomHost, Stream
 /// }
 /// ```
 ///
-/// And so on for Device, Devices, Host, Stream, SupportedInputConfigs,
-/// SupportedOutputConfigs and all their necessary trait implementations.
+/// And so on for Device, Devices, Host, Stream, SupportedSimplexConfigs
+/// and all their necessary trait implementations.
 macro_rules! impl_platform_host {
     ($($(#[cfg($feat: meta)])? $HostVariant:ident $($HostName:literal)? => $Host:ty),* $(,)?) => {
         /// All hosts supported by CPAL on this platform.
@@ -92,20 +92,10 @@ macro_rules! impl_platform_host {
         #[must_use = "If the stream is not stored it will not play."]
         pub struct Stream(StreamInner);
 
-        /// The `SupportedInputConfigs` iterator associated with the platform's dynamically
-        /// dispatched [`Host`] type.
+        /// The simplex config iterator associated with the platform's dynamically dispatched
+        /// [`Host`] type.
         #[derive(Clone)]
-        pub struct SupportedInputConfigs(SupportedInputConfigsInner);
-
-        /// The `SupportedOutputConfigs` iterator associated with the platform's dynamically
-        /// dispatched [`Host`] type.
-        #[derive(Clone)]
-        pub struct SupportedOutputConfigs(SupportedOutputConfigsInner);
-
-        /// The `SupportedLoopbackConfigs` iterator associated with the platform's dynamically
-        /// dispatched [`Host`] type.
-        #[derive(Clone)]
-        pub struct SupportedLoopbackConfigs(SupportedLoopbackConfigsInner);
+        pub struct SupportedSimplexConfigs(SupportedSimplexConfigsInner);
 
         /// The `SupportedDuplexConfigs` iterator associated with the platform's dynamically
         /// dispatched [`Host`] type.
@@ -204,26 +194,10 @@ macro_rules! impl_platform_host {
         }
 
         #[derive(Clone)]
-        enum SupportedInputConfigsInner {
+        enum SupportedSimplexConfigsInner {
             $(
                 $(#[cfg($feat)])?
-                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedInputConfigs),
-            )*
-        }
-
-        #[derive(Clone)]
-        enum SupportedOutputConfigsInner {
-            $(
-                $(#[cfg($feat)])?
-                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedOutputConfigs),
-            )*
-        }
-
-        #[derive(Clone)]
-        enum SupportedLoopbackConfigsInner {
-            $(
-                $(#[cfg($feat)])?
-                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedLoopbackConfigs),
+                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedSimplexConfigs),
             )*
         }
 
@@ -361,14 +335,14 @@ macro_rules! impl_platform_host {
             }
         }
 
-        impl Iterator for SupportedInputConfigs {
+        impl Iterator for SupportedSimplexConfigs {
             type Item = crate::SupportedStreamConfigRange;
 
             fn next(&mut self) -> Option<Self::Item> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedInputConfigsInner::$HostVariant(ref mut s) => s.next(),
+                        SupportedSimplexConfigsInner::$HostVariant(ref mut s) => s.next(),
                     )*
                 }
             }
@@ -377,51 +351,7 @@ macro_rules! impl_platform_host {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedInputConfigsInner::$HostVariant(ref d) => d.size_hint(),
-                    )*
-                }
-            }
-        }
-
-        impl Iterator for SupportedOutputConfigs {
-            type Item = crate::SupportedStreamConfigRange;
-
-            fn next(&mut self) -> Option<Self::Item> {
-                match self.0 {
-                    $(
-                        $(#[cfg($feat)])?
-                        SupportedOutputConfigsInner::$HostVariant(ref mut s) => s.next(),
-                    )*
-                }
-            }
-
-            fn size_hint(&self) -> (usize, Option<usize>) {
-                match self.0 {
-                    $(
-                        $(#[cfg($feat)])?
-                        SupportedOutputConfigsInner::$HostVariant(ref d) => d.size_hint(),
-                    )*
-                }
-            }
-        }
-
-        impl Iterator for SupportedLoopbackConfigs {
-            type Item = crate::SupportedStreamConfigRange;
-
-            fn next(&mut self) -> Option<Self::Item> {
-                match self.0 {
-                    $(
-                        $(#[cfg($feat)])?
-                        SupportedLoopbackConfigsInner::$HostVariant(ref mut s) => s.next(),
-                    )*
-                }
-            }
-
-            fn size_hint(&self) -> (usize, Option<usize>) {
-                match self.0 {
-                    $(
-                        $(#[cfg($feat)])?
-                        SupportedLoopbackConfigsInner::$HostVariant(ref d) => d.size_hint(),
+                        SupportedSimplexConfigsInner::$HostVariant(ref d) => d.size_hint(),
                     )*
                 }
             }
@@ -450,9 +380,7 @@ macro_rules! impl_platform_host {
         }
 
         impl crate::traits::DeviceTrait for Device {
-            type SupportedInputConfigs = SupportedInputConfigs;
-            type SupportedOutputConfigs = SupportedOutputConfigs;
-            type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+            type SupportedSimplexConfigs = SupportedSimplexConfigs;
             type SupportedDuplexConfigs = SupportedDuplexConfigs;
             type Stream = Stream;
 
@@ -501,40 +429,40 @@ macro_rules! impl_platform_host {
                 }
             }
 
-            fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, crate::Error> {
+            fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => {
                             d.supported_input_configs()
-                                .map(SupportedInputConfigsInner::$HostVariant)
-                                .map(SupportedInputConfigs)
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
                         }
                     )*
                 }
             }
 
-            fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, crate::Error> {
+            fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => {
                             d.supported_output_configs()
-                                .map(SupportedOutputConfigsInner::$HostVariant)
-                                .map(SupportedOutputConfigs)
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
                         }
                     )*
                 }
             }
 
-            fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, crate::Error> {
+            fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => {
                             d.supported_loopback_configs()
-                                .map(SupportedLoopbackConfigsInner::$HostVariant)
-                                .map(SupportedLoopbackConfigs)
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
                         }
                     )*
                 }

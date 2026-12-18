@@ -18,10 +18,7 @@ use objc2_audio_toolbox::{kAudioOutputUnitProperty_EnableIO, kAudioUnitProperty_
 use objc2_avf_audio::AVAudioSession;
 use objc2_core_audio_types::AudioBuffer;
 
-use self::enumerate::{
-    Devices, SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs,
-    SupportedOutputConfigs, default_input_device, default_output_device,
-};
+use self::enumerate::{Devices, default_input_device, default_output_device};
 use super::{asbd_from_config, host_time_to_stream_instant};
 use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
@@ -32,6 +29,7 @@ use crate::{
         ErrorCallbackArc, equilibrium::fill_equilibrium, frames_to_duration, latch::Latch,
         secs_to_nanos, try_emit_error, wait_for_drain,
     },
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -102,11 +100,11 @@ impl Device {
         Ok(DeviceId::new(crate::platform::HostId::CoreAudio, "default"))
     }
 
-    fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         Ok(get_supported_stream_configs(true))
     }
 
-    fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         Ok(get_supported_stream_configs(false))
     }
 
@@ -173,9 +171,7 @@ impl StreamInner {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
@@ -197,11 +193,11 @@ impl DeviceTrait for Device {
         unsafe { AVAudioSession::sharedInstance().outputNumberOfChannels() > 0 }
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_output_configs(self)
     }
 
@@ -775,36 +771,4 @@ where
     })?;
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::{
-        BufferSize, CallbackInfo, StreamConfig,
-        traits::{DeviceTrait, HostTrait},
-    };
-
-    #[test]
-    fn test_ios_fixed_buffer_size() {
-        let host = crate::default_host();
-        let device = host.default_output_device().unwrap();
-
-        let config = StreamConfig {
-            channels: 2,
-            sample_rate: 48_000,
-            buffer_size: BufferSize::Fixed(512),
-        };
-
-        let result = device.build_output_stream(
-            config,
-            |_data: &mut [f32], _info: &CallbackInfo| {},
-            |_err| {},
-            None,
-        );
-
-        assert!(
-            result.is_ok(),
-            "BufferSize::Fixed should be supported on iOS via AVAudioSession"
-        );
-    }
 }

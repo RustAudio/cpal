@@ -62,9 +62,7 @@ impl HostTrait for MyHost {
 }
 
 impl DeviceTrait for MyDevice {
-    type SupportedInputConfigs = std::iter::Empty<SupportedStreamConfigRange>;
-    type SupportedOutputConfigs = std::iter::Once<SupportedStreamConfigRange>;
-    type SupportedLoopbackConfigs = std::iter::Empty<SupportedStreamConfigRange>;
+    type SupportedSimplexConfigs = std::iter::Once<SupportedStreamConfigRange>;
     type SupportedDuplexConfigs = std::iter::Empty<SupportedDuplexStreamConfigRange>;
     type Stream = MyStream;
 
@@ -84,11 +82,11 @@ impl DeviceTrait for MyDevice {
         true
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
-        Ok(std::iter::empty())
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        Err(Error::new(ErrorKind::UnsupportedOperation))
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Ok(std::iter::once(SupportedStreamConfigRange::new(
             CHANNEL_COUNT,
             44100,

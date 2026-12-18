@@ -5,14 +5,14 @@ use std::{
 };
 
 use super::{JACK_SAMPLE_FORMAT, stream::Stream};
-pub use crate::iter::{
-    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-};
 use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceDescriptionBuilder,
     DeviceDirection, DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error, ErrorKind,
     SampleFormat, SampleRate, StreamConfig, SupportedBufferSize, SupportedStreamConfig,
-    SupportedStreamConfigRange, duplex::validate_duplex_config, traits::DeviceTrait,
+    SupportedStreamConfigRange,
+    duplex::validate_duplex_config,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
+    traits::DeviceTrait,
 };
 
 const DEFAULT_NUM_CHANNELS: ChannelCount = 2;
@@ -194,9 +194,7 @@ impl Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
@@ -230,11 +228,11 @@ impl DeviceTrait for Device {
         self.is_duplex()
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Ok(self.supported_configs(DeviceDirection::Input).into_iter())
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Ok(self.supported_configs(DeviceDirection::Output).into_iter())
     }
 

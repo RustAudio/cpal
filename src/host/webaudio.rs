@@ -19,8 +19,8 @@ use futures_channel::mpsc;
 #[cfg(target_feature = "atomics")]
 use futures_util::StreamExt as _;
 
-type OutputDataCallbackArc = Arc<Mutex<dyn FnMut(&mut Data, &CallbackInfo) + Send>>;
 type InputDataCallbackArc = Arc<Mutex<dyn FnMut(&Data, &CallbackInfo) + Send>>;
+type OutputDataCallbackArc = Arc<Mutex<dyn FnMut(&mut Data, &CallbackInfo) + Send>>;
 type DuplexDataCallbackArc = Arc<Mutex<dyn FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send>>;
 type CaptureGraphResult = Result<
     (
@@ -47,7 +47,7 @@ use crate::{
     FrameCount, Sample, SampleFormat, SampleRate, StreamConfig, StreamInstant, StreamTimestamp,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     host::ErrorCallbackArc,
-    iter::SupportedDuplexConfigs,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -130,8 +130,6 @@ impl Drop for CaptureHandles {
 
 use crate::host::{is_get_user_media_available, request_microphone, stop_tracks};
 
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
-
 // https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createbuffer
 const MIN_CHANNELS: ChannelCount = 1;
 const MAX_CHANNELS: ChannelCount = 32;
@@ -211,7 +209,7 @@ impl Device {
         Ok(DeviceId::new(crate::platform::HostId::WebAudio, "default"))
     }
 
-    fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         // The actual channel count and sample rate depend on the microphone getUserMedia()
         // grants access to, which isn't known ahead of time; WebAudio resamples and up/downmixes
         // whatever it gets to match, so this reports the same broad matrix as output, just with
@@ -223,7 +221,7 @@ impl Device {
         Ok(supported_configs(buffer_size).into_iter())
     }
 
-    fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         let buffer_size = SupportedBufferSize::Range {
             min: 1,
             max: FrameCount::MAX,
@@ -247,9 +245,7 @@ impl Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
@@ -261,11 +257,11 @@ impl DeviceTrait for Device {
         Self::id(self)
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_output_configs(self)
     }
 

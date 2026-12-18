@@ -42,10 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::{
-        SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs,
-        SupportedOutputConfigs,
-    },
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -215,11 +212,9 @@ impl Hash for Device {
 }
 
 impl DeviceTrait for Device {
-    type Stream = Stream;
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
     type SupportedDuplexConfigs = SupportedDuplexConfigs;
+    type Stream = Stream;
 
     fn id(&self) -> Result<DeviceId, Error> {
         Ok(DeviceId::new(HostId::PipeWire, &self.node_name))
@@ -253,10 +248,14 @@ impl DeviceTrait for Device {
         )
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_input() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
         }
+
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]
         } else {
@@ -281,9 +280,12 @@ impl DeviceTrait for Device {
             .collect::<Vec<_>>()
             .into_iter())
     }
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_output() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support output",
+            ));
         }
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]

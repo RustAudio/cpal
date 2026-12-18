@@ -13,9 +13,6 @@ use objc2_core_audio::{
 
 use super::{Device, check_os_status};
 use crate::Error;
-pub use crate::iter::{
-    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-};
 
 fn audio_devices() -> Result<Vec<AudioDeviceID>, Error> {
     let property_address = AudioObjectPropertyAddress {

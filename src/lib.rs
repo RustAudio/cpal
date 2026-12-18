@@ -200,8 +200,8 @@ pub use device_description::{
 };
 pub use error::*;
 pub use platform::{
-    ALL_HOSTS, Device, Devices, Host, HostId, Stream, SupportedInputConfigs,
-    SupportedOutputConfigs, available_hosts, default_host, host_from_id,
+    ALL_HOSTS, Device, Devices, Host, HostId, Stream, SupportedDuplexConfigs,
+    SupportedSimplexConfigs, available_hosts, default_host, host_from_id,
 };
 pub use sample_format::{FromSample, I24, Sample, SampleFormat, SizedSample, U24};
 #[cfg(all(
@@ -520,23 +520,13 @@ pub struct SupportedDuplexStreamConfigRange {
 pub(crate) mod iter {
     use super::{SupportedDuplexStreamConfigRange, SupportedStreamConfigRange};
 
-    /// Iterator type for supported input stream configurations.
+    /// Iterator type for supported simplex (input/output/loopback) stream configurations.
     ///
     /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_input_configs`](crate::traits::DeviceTrait::supported_input_configs).
-    pub type SupportedInputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-
-    /// Iterator type for supported output stream configurations.
-    ///
-    /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_output_configs).
-    pub type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-
-    /// Iterator type for supported loopback stream configurations.
-    ///
-    /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_loopback_configs)
-    pub type SupportedLoopbackConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
+    /// - [`DeviceTrait::supported_input_configs`](crate::traits::DeviceTrait::supported_input_configs).
+    /// - [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_output_configs).
+    /// - [`DeviceTrait::supported_loopback_configs`](crate::traits::DeviceTrait::supported_loopback_configs).
+    pub type SupportedSimplexConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 
     /// Iterator type for supported duplex stream configurations.
     ///

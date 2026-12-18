@@ -1,11 +1,7 @@
 use std::vec::IntoIter as VecIntoIter;
 
 use super::Device;
-pub use crate::iter::{
-    SupportedDuplexConfigs, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-};
 
-// TODO: Support enumerating earpiece vs headset vs speaker etc?
 pub struct Devices(pub(super) VecIntoIter<Device>);
 
 impl Iterator for Devices {

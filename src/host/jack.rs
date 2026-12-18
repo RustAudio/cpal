@@ -11,10 +11,7 @@ mod stream;
     unused_imports,
     reason = "re-exported for public API via platform module"
 )]
-pub use self::{
-    device::{Device, SupportedInputConfigs, SupportedOutputConfigs},
-    stream::Stream,
-};
+pub use self::{device::Device, stream::Stream};
 
 const JACK_SAMPLE_FORMAT: SampleFormat = SampleFormat::F32;
 
