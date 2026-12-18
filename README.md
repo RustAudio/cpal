@@ -234,16 +234,16 @@ CPAL comes with several examples in `examples/`.
 Run an example with:
 
 ```sh
-cargo run --example beep
+cargo run --example tone
 ```
 
 For platform-specific features, enable the relevant features:
 
 ```sh
-cargo run --example beep --features asio        # Windows ASIO backend
-cargo run --example beep --features jack        # JACK backend
-cargo run --example beep --features pipewire    # PipeWire backend
-cargo run --example beep --features pulseaudio  # PulseAudio backend
+cargo run --example tone --features asio        # Windows ASIO backend
+cargo run --example tone --features jack        # JACK backend
+cargo run --example tone --features pipewire    # PipeWire backend
+cargo run --example tone --features pulseaudio  # PulseAudio backend
 ```
 
 ## Contributing
