@@ -4,8 +4,9 @@
 
 use self::driver::Session;
 use self::utils::CpalResult;
-use crate::ErrorKind::*;
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
 use crate::traits::{DeviceTrait, HostTrait, StreamTrait};
+use crate::ErrorKind::*;
 use crate::*;
 use azo::driver::Metadata;
 use std::fmt;
@@ -111,8 +112,6 @@ impl Iterator for Devices {
     }
 }
 
-pub type SupportedConfigs = vec::IntoIter<SupportedStreamConfigRange>;
-
 #[derive(Debug)]
 pub struct Device(Arc<Session>);
 
@@ -145,9 +144,8 @@ impl fmt::Display for Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedConfigs;
-    type SupportedOutputConfigs = SupportedConfigs;
-    type SupportedLoopbackConfigs = SupportedConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> CpalResult<DeviceDescription> {
@@ -158,11 +156,11 @@ impl DeviceTrait for Device {
         self.0.id().pipe(Ok)
     }
 
-    fn supported_input_configs(&self) -> CpalResult<Self::SupportedInputConfigs> {
+    fn supported_input_configs(&self) -> CpalResult<Self::SupportedSimplexConfigs> {
         self.0.supported_configs::<true>()
     }
 
-    fn supported_output_configs(&self) -> CpalResult<Self::SupportedOutputConfigs> {
+    fn supported_output_configs(&self) -> CpalResult<Self::SupportedSimplexConfigs> {
         self.0.supported_configs::<false>()
     }
 

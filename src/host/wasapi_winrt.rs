@@ -3,6 +3,7 @@ use self::device::Kind::Specific;
 use self::processing::{FnNewProcessor, FnProcess, make_spawn_error, thread_name};
 use self::utils::*;
 use crate::ErrorKind::{BackendError, ResourceExhausted, UnsupportedOperation};
+use crate::iter::{SupportedSimplexConfigs, SupportedDuplexConfigs};
 use crate::traits::*;
 use crate::*;
 use std::borrow::Cow;
@@ -29,8 +30,6 @@ use super::boost_current_thread_priority;
 mod processing;
 mod device;
 mod utils;
-
-type SupportedConfigs = vec::IntoIter<SupportedStreamConfigRange>;
 
 pub struct Host;
 
@@ -155,7 +154,7 @@ impl Device {
             .try_into()
     }
 
-    fn supported_configs<const INPUT: bool>(&self) -> Result<SupportedConfigs, CpalError> {
+    fn supported_configs<const INPUT: bool>(&self) -> Result<SupportedSimplexConfigs, CpalError> {
         self.validate_direction::<INPUT>()?;
 
         self.info()?
@@ -281,9 +280,8 @@ impl Device {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs    = SupportedConfigs;
-    type SupportedOutputConfigs   = SupportedConfigs;
-    type SupportedLoopbackConfigs = SupportedConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs  = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, CpalError> {
@@ -332,15 +330,15 @@ impl DeviceTrait for Device {
         self.supports_output()
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, CpalError> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, CpalError> {
         self.supported_configs::<true>()
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, CpalError> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, CpalError> {
         self.supported_configs::<false>()
     }
 
-    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, CpalError> {
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, CpalError> {
         self.supported_output_configs()
     }
 
