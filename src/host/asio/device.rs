@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::sys;
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
+use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
 use crate::{
     ChannelCount, DeviceDescription, DeviceDescriptionBuilder, DeviceId, Error, ErrorKind,
     FrameCount, SampleFormat, SampleRate, SupportedBufferSize, SupportedStreamConfig,
@@ -65,7 +65,7 @@ impl Device {
     /// Gets the supported input configs.
     /// TODO currently only supports the default.
     /// Need to find all possible configs.
-    pub fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
+    pub fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         let default = self.default_input_config()?;
         Ok(self.configs_for(default).into_iter())
     }
@@ -73,7 +73,7 @@ impl Device {
     /// Gets the supported output configs.
     /// TODO currently only supports the default.
     /// Need to find all possible configs.
-    pub fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    pub fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         let default = self.default_output_config()?;
         Ok(self.configs_for(default).into_iter())
     }

@@ -11,7 +11,7 @@ For higher-level audio playback and capture, consider [Rodio](https://github.com
 - Enumerate audio hosts, devices, and their supported stream configurations.
 - Look up devices by stable ID or by default input/output role.
 - Inspect device metadata: name, manufacturer, type, and bus type.
-- Build input and output streams with compile-time or runtime sample formats.
+- Build input, output, duplex, and loopback streams with compile-time or runtime sample formats.
 - Play, pause, and query the buffer size and clock of a stream.
 
 ## Supported Platforms

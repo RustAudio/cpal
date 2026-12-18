@@ -7,8 +7,9 @@ use core::time::Duration;
 use std::fmt;
 
 use crate::{
-    CallbackInfo, Data, DeviceDescription, DeviceId, Error, ErrorKind, FrameCount, SampleFormat,
-    StreamConfig, StreamInstant, SupportedStreamConfig, SupportedStreamConfigRange,
+    CallbackInfo, Data, DeviceDescription, DeviceId, DuplexCallbackInfo, DuplexStreamConfig, Error,
+    ErrorKind, FrameCount, SampleFormat, StreamConfig, StreamInstant,
+    SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -38,9 +39,8 @@ impl Host {
     where
         T: HostTrait + Send + Sync + 'static,
         T::Device: Clone,
-        <T::Device as DeviceTrait>::SupportedInputConfigs: Clone,
-        <T::Device as DeviceTrait>::SupportedOutputConfigs: Clone,
-        <T::Device as DeviceTrait>::SupportedLoopbackConfigs: Clone,
+        <T::Device as DeviceTrait>::SupportedSimplexConfigs: Clone,
+        <T::Device as DeviceTrait>::SupportedDuplexConfigs: Clone,
     {
         Self(Box::new(host))
     }
@@ -72,9 +72,8 @@ impl Device {
     pub fn from_device<T>(device: T) -> Self
     where
         T: DeviceTrait + Clone + 'static,
-        T::SupportedInputConfigs: Clone,
-        T::SupportedOutputConfigs: Clone,
-        T::SupportedLoopbackConfigs: Clone,
+        T::SupportedSimplexConfigs: Clone,
+        T::SupportedDuplexConfigs: Clone,
     {
         Self(Box::new(device))
     }
@@ -138,24 +137,24 @@ trait HostErased: Send + Sync {
     fn default_output_device(&self) -> Option<Device>;
 }
 
-pub struct SupportedConfigs(Box<dyn SupportedConfigsErased>);
+pub struct SupportedSimplexConfigs(Box<dyn SupportedSimplexConfigsErased>);
 
 // A trait for supported configs. This only adds a dyn compatible clone function
-// This is required because `SupportedInputConfigsInner` & `SupportedOutputConfigsInner` are `Clone`
-trait SupportedConfigsErased: Iterator<Item = SupportedStreamConfigRange> {
-    fn clone(&self) -> SupportedConfigs;
+// This is required because supported simplex config iterators are `Clone`
+trait SupportedSimplexConfigsErased: Iterator<Item = SupportedStreamConfigRange> {
+    fn clone(&self) -> SupportedSimplexConfigs;
 }
 
-impl<T> SupportedConfigsErased for T
+impl<T> SupportedSimplexConfigsErased for T
 where
     T: Iterator<Item = SupportedStreamConfigRange> + Clone + 'static,
 {
-    fn clone(&self) -> SupportedConfigs {
-        SupportedConfigs(Box::new(Clone::clone(self)))
+    fn clone(&self) -> SupportedSimplexConfigs {
+        SupportedSimplexConfigs(Box::new(Clone::clone(self)))
     }
 }
 
-impl Iterator for SupportedConfigs {
+impl Iterator for SupportedSimplexConfigs {
     type Item = SupportedStreamConfigRange;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -163,7 +162,36 @@ impl Iterator for SupportedConfigs {
     }
 }
 
-impl Clone for SupportedConfigs {
+impl Clone for SupportedSimplexConfigs {
+    fn clone(&self) -> Self {
+        self.0.clone()
+    }
+}
+
+pub struct SupportedDuplexConfigs(Box<dyn SupportedDuplexConfigsErased>);
+
+trait SupportedDuplexConfigsErased: Iterator<Item = SupportedDuplexStreamConfigRange> {
+    fn clone(&self) -> SupportedDuplexConfigs;
+}
+
+impl<T> SupportedDuplexConfigsErased for T
+where
+    T: Iterator<Item = SupportedDuplexStreamConfigRange> + Clone + 'static,
+{
+    fn clone(&self) -> SupportedDuplexConfigs {
+        SupportedDuplexConfigs(Box::new(Clone::clone(self)))
+    }
+}
+
+impl Iterator for SupportedDuplexConfigs {
+    type Item = SupportedDuplexStreamConfigRange;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+}
+
+impl Clone for SupportedDuplexConfigs {
     fn clone(&self) -> Self {
         self.0.clone()
     }
@@ -172,6 +200,7 @@ impl Clone for SupportedConfigs {
 type ErrorCallback = Box<dyn FnMut(Error) + Send + 'static>;
 type InputCallback = Box<dyn FnMut(&Data, &CallbackInfo) + Send + 'static>;
 type OutputCallback = Box<dyn FnMut(&mut Data, &CallbackInfo) + Send + 'static>;
+type DuplexCallback = Box<dyn FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send + 'static>;
 
 trait DeviceErased: Send + Sync {
     fn description(&self) -> Result<DeviceDescription, Error>;
@@ -179,12 +208,15 @@ trait DeviceErased: Send + Sync {
     fn supports_input(&self) -> bool;
     fn supports_output(&self) -> bool;
     fn supports_loopback(&self) -> bool;
-    fn supported_input_configs(&self) -> Result<SupportedConfigs, Error>;
-    fn supported_output_configs(&self) -> Result<SupportedConfigs, Error>;
-    fn supported_loopback_configs(&self) -> Result<SupportedConfigs, Error>;
+    fn supports_duplex(&self) -> bool;
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error>;
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error>;
+    fn supported_loopback_configs(&self) -> Result<SupportedSimplexConfigs, Error>;
+    fn supported_duplex_configs(&self) -> Result<SupportedDuplexConfigs, Error>;
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error>;
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error>;
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error>;
+    fn default_duplex_config(&self) -> Result<DuplexStreamConfig, Error>;
     fn build_input_stream_raw(
         &self,
         config: StreamConfig,
@@ -206,6 +238,15 @@ trait DeviceErased: Send + Sync {
         config: StreamConfig,
         sample_format: SampleFormat,
         data_callback: InputCallback,
+        error_callback: ErrorCallback,
+        timeout: Option<Duration>,
+    ) -> Result<Stream, Error>;
+    fn build_duplex_stream_raw(
+        &self,
+        config: DuplexStreamConfig,
+        input_sample_format: SampleFormat,
+        output_sample_format: SampleFormat,
+        data_callback: DuplexCallback,
         error_callback: ErrorCallback,
         timeout: Option<Duration>,
     ) -> Result<Stream, Error>;
@@ -246,10 +287,16 @@ where
     }
 }
 
-fn supported_configs_to_erased(
+fn supported_simplex_configs_to_erased(
     i: impl Iterator<Item = SupportedStreamConfigRange> + Clone + 'static,
-) -> SupportedConfigs {
-    SupportedConfigs(Box::new(i))
+) -> SupportedSimplexConfigs {
+    SupportedSimplexConfigs(Box::new(i))
+}
+
+fn supported_duplex_configs_to_erased(
+    i: impl Iterator<Item = SupportedDuplexStreamConfigRange> + Clone + 'static,
+) -> SupportedDuplexConfigs {
+    SupportedDuplexConfigs(Box::new(i))
 }
 
 fn stream_to_erased(s: impl StreamTrait + 'static) -> Stream {
@@ -259,9 +306,8 @@ fn stream_to_erased(s: impl StreamTrait + 'static) -> Stream {
 impl<T> DeviceErased for T
 where
     T: DeviceTrait + Send + Sync + Clone + 'static,
-    T::SupportedInputConfigs: Clone + 'static,
-    T::SupportedOutputConfigs: Clone + 'static,
-    T::SupportedLoopbackConfigs: Clone + 'static,
+    T::SupportedSimplexConfigs: Clone + 'static,
+    T::SupportedDuplexConfigs: Clone + 'static,
     T::Stream: Send + Sync + 'static,
 {
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -284,16 +330,25 @@ where
         <T as DeviceTrait>::supports_loopback(self)
     }
 
-    fn supported_input_configs(&self) -> Result<SupportedConfigs, Error> {
-        <T as DeviceTrait>::supported_input_configs(self).map(supported_configs_to_erased)
+    fn supports_duplex(&self) -> bool {
+        <T as DeviceTrait>::supports_duplex(self)
     }
 
-    fn supported_output_configs(&self) -> Result<SupportedConfigs, Error> {
-        <T as DeviceTrait>::supported_output_configs(self).map(supported_configs_to_erased)
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
+        <T as DeviceTrait>::supported_input_configs(self).map(supported_simplex_configs_to_erased)
     }
 
-    fn supported_loopback_configs(&self) -> Result<SupportedConfigs, Error> {
-        <T as DeviceTrait>::supported_loopback_configs(self).map(supported_configs_to_erased)
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
+        <T as DeviceTrait>::supported_output_configs(self).map(supported_simplex_configs_to_erased)
+    }
+
+    fn supported_loopback_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
+        <T as DeviceTrait>::supported_loopback_configs(self)
+            .map(supported_simplex_configs_to_erased)
+    }
+
+    fn supported_duplex_configs(&self) -> Result<SupportedDuplexConfigs, Error> {
+        <T as DeviceTrait>::supported_duplex_configs(self).map(supported_duplex_configs_to_erased)
     }
 
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
@@ -306,6 +361,10 @@ where
 
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
         <T as DeviceTrait>::default_loopback_config(self)
+    }
+
+    fn default_duplex_config(&self) -> Result<DuplexStreamConfig, Error> {
+        <T as DeviceTrait>::default_duplex_config(self)
     }
 
     fn build_input_stream_raw(
@@ -358,6 +417,27 @@ where
             self,
             config,
             sample_format,
+            data_callback,
+            error_callback,
+            timeout,
+        )
+        .map(stream_to_erased)
+    }
+
+    fn build_duplex_stream_raw(
+        &self,
+        config: DuplexStreamConfig,
+        input_sample_format: SampleFormat,
+        output_sample_format: SampleFormat,
+        data_callback: DuplexCallback,
+        error_callback: ErrorCallback,
+        timeout: Option<Duration>,
+    ) -> Result<Stream, Error> {
+        <T as DeviceTrait>::build_duplex_stream_raw(
+            self,
+            config,
+            input_sample_format,
+            output_sample_format,
             data_callback,
             error_callback,
             timeout,
@@ -419,11 +499,8 @@ impl HostTrait for Host {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedConfigs;
-
-    type SupportedOutputConfigs = SupportedConfigs;
-
-    type SupportedLoopbackConfigs = SupportedConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
 
     type Stream = Stream;
 
@@ -447,16 +524,24 @@ impl DeviceTrait for Device {
         self.0.supports_loopback()
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supports_duplex(&self) -> bool {
+        self.0.supports_duplex()
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         self.0.supported_input_configs()
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         self.0.supported_output_configs()
     }
 
-    fn supported_loopback_configs(&self) -> Result<Self::SupportedLoopbackConfigs, Error> {
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         self.0.supported_loopback_configs()
+    }
+
+    fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, Error> {
+        self.0.supported_duplex_configs()
     }
 
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
@@ -469,6 +554,10 @@ impl DeviceTrait for Device {
 
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
         self.0.default_loopback_config()
+    }
+
+    fn default_duplex_config(&self) -> Result<DuplexStreamConfig, Error> {
+        self.0.default_duplex_config()
     }
 
     fn build_input_stream_raw<D, E>(
@@ -528,6 +617,29 @@ impl DeviceTrait for Device {
         self.0.build_loopback_stream_raw(
             config,
             sample_format,
+            Box::new(data_callback),
+            Box::new(error_callback),
+            timeout,
+        )
+    }
+
+    fn build_duplex_stream_raw<D, E>(
+        &self,
+        config: DuplexStreamConfig,
+        input_sample_format: SampleFormat,
+        output_sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &mut Data, &DuplexCallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.0.build_duplex_stream_raw(
+            config,
+            input_sample_format,
+            output_sample_format,
             Box::new(data_callback),
             Box::new(error_callback),
             timeout,

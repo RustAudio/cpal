@@ -19,6 +19,7 @@ use crate::{
     DeviceId, Error, ErrorKind, FrameCount, HostId, SampleFormat, SampleRate, StreamConfig,
     SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     error::ResultExt,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait},
 };
 
@@ -273,22 +274,35 @@ fn default_config_from_spec(
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-    type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-    type SupportedLoopbackConfigs = crate::iter::SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
-        let Device::Source { .. } = self else {
-            return Ok(vec![].into_iter());
-        };
+    fn supports_input(&self) -> bool {
+        matches!(self, Device::Source { .. })
+    }
+
+    fn supports_output(&self) -> bool {
+        matches!(self, Device::Sink { .. })
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        if !matches!(self, Device::Source { .. }) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
+        }
         Ok(supported_config_ranges(false).into_iter())
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
-        let Device::Sink { .. } = self else {
-            return Ok(vec![].into_iter());
-        };
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        if !matches!(self, Device::Sink { .. }) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support output",
+            ));
+        }
         Ok(supported_config_ranges(true).into_iter())
     }
 

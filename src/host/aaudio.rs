@@ -156,7 +156,8 @@ struct BufferTuningState {
     mixer_bursts: AtomicI32,
 }
 
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
+use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
+
 pub type Devices = std::vec::IntoIter<Device>;
 
 impl Host {
@@ -567,9 +568,8 @@ where
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -604,7 +604,19 @@ impl DeviceTrait for Device {
         Ok(DeviceId::new(crate::platform::HostId::AAudio, device_str))
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supports_input(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Output)
+    }
+
+    fn supports_output(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|info| info.direction != DeviceDirection::Input)
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if let Some(info) = &self.0 {
             // Output-only devices do not support input
             if matches!(info.direction, DeviceDirection::Output) {
@@ -619,7 +631,7 @@ impl DeviceTrait for Device {
         }
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if let Some(info) = &self.0 {
             // Input-only devices do not support output
             if matches!(info.direction, DeviceDirection::Input) {

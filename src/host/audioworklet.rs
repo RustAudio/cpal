@@ -58,7 +58,7 @@ pub struct Stream {
 /// How often the main thread re-reads `outputLatency` to publish it to the worklet.
 const LATENCY_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-pub use crate::iter::{SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs};
+use crate::iter::{SupportedDuplexConfigs, SupportedSimplexConfigs};
 
 // https://webaudio.github.io/web-audio-api/#dom-audioworkletnode-audioworkletnode
 const MIN_CHANNELS: ChannelCount = 1;
@@ -265,9 +265,8 @@ impl Devices {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -288,19 +287,27 @@ impl DeviceTrait for Device {
         ))
     }
 
+    fn supports_input(&self) -> bool {
+        crate::host::is_get_user_media_available()
+    }
+
+    fn supports_output(&self) -> bool {
+        true
+    }
+
     /// One `AudioWorkletNode` renders both directions from a single `process()` call per quantum.
     fn supports_duplex(&self) -> bool {
         crate::host::is_get_user_media_available()
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         // The actual channel count and sample rate depend on the microphone getUserMedia()
         // grants access to, which isn't known ahead of time; WebAudio resamples and up/downmixes
         // whatever it gets to match, so this reports the same broad matrix as output.
         Ok(supported_configs().into_iter())
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         // In actuality the number of supported channels cannot be fully known until
         // the browser attempts to initialize the AudioWorklet.
         Ok(supported_configs().into_iter())
