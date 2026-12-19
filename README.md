@@ -1,6 +1,6 @@
 # CPAL - Cross-Platform Audio Library
 
-[![Actions Status](https://github.com/RustAudio/cpal/workflows/cpal/badge.svg)](https://github.com/RustAudio/cpal/actions) [![Crates.io](https://img.shields.io/crates/v/cpal.svg)](https://crates.io/crates/cpal) [![docs.rs](https://docs.rs/cpal/badge.svg)](https://docs.rs/cpal/)
+[![Actions Status](https://github.com/RustAudio/cpal/actions/workflows/platforms.yml/badge.svg)](https://github.com/RustAudio/cpal/actions/workflows/platforms.yml) [![Crates.io](https://img.shields.io/crates/v/cpal.svg)](https://crates.io/crates/cpal) [![docs.rs](https://docs.rs/cpal/badge.svg)](https://docs.rs/cpal/)
 
 Low-level library for audio input and output, written in Rust.
 
