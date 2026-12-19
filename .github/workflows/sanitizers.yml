@@ -102,22 +102,13 @@ jobs:
             --example enumerate \
             --verbose
 
-      - name: Build and run beep example with sanitizer
+      - name: Build and run tone example with sanitizer
         run: |
-          if [ "$RUNNER_OS" == "Linux" ]; then
-            cargo +nightly run \
-              -Zbuild-std \
-              --target ${{ matrix.target }} \
-              --example beep \
-              --verbose \
-              -- --device "alsa:null"
-          else
-            cargo +nightly run \
-              -Zbuild-std \
-              --target ${{ matrix.target }} \
-              --example beep \
-              --verbose
-          fi
+          cargo +nightly run \
+            -Zbuild-std \
+            --target ${{ matrix.target }} \
+            --example tone \
+            --verbose
 
       - name: Upload sanitizer logs
         if: failure()

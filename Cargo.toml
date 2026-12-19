@@ -254,24 +254,6 @@ num-derive = "0.4"
 num-traits = "0.2"
 
 [[example]]
-name = "beep"
-
-[[example]]
-name = "enumerate"
-
-[[example]]
-name = "duplex"
-
-[[example]]
-name = "feedback"
-
-[[example]]
-name = "record_wav"
-
-[[example]]
-name = "synth_tones"
-
-[[example]]
 name = "custom"
 required-features = ["custom"]
 
