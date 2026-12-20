@@ -1138,6 +1138,13 @@ fn poll_for_period(
     // Compare in Frames (i64) so that a negative avail_frames from a buggy driver
     // naturally fails the guard rather than wrapping to a huge usize that passes it.
     if avail_frames < stream.period_size as alsa::pcm::Frames {
+        // Some plugins (e.g. the PulseAudio plugin) keep the poll fd readable until a full
+        // period is available, so re-polling at once would spin: sleep until it should be.
+        let missing = stream.period_size - avail_frames.max(0) as usize;
+        std::thread::sleep(frames_to_duration(
+            missing as FrameCount,
+            stream.sample_rate,
+        ));
         return Ok(Poll::Pending);
     }
 
