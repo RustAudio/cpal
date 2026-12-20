@@ -200,8 +200,8 @@ pub use device_description::{
 };
 pub use error::*;
 pub use platform::{
-    ALL_HOSTS, Device, Devices, Host, HostId, Stream, SupportedInputConfigs,
-    SupportedOutputConfigs, available_hosts, default_host, host_from_id,
+    ALL_HOSTS, Device, Devices, Host, HostId, Stream, SupportedDuplexConfigs,
+    SupportedSimplexConfigs, available_hosts, default_host, host_from_id,
 };
 pub use sample_format::{FromSample, I24, Sample, SampleFormat, SizedSample, U24};
 #[cfg(all(
@@ -497,30 +497,42 @@ pub struct SupportedStreamConfigRange {
     pub(crate) sample_format: SampleFormat,
 }
 
+/// Describes a range of supported duplex stream configurations, retrieved via the
+/// [`Device::supported_duplex_configs`](traits::DeviceTrait::supported_duplex_configs) method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SupportedDuplexStreamConfigRange {
+    pub(crate) input_channels: ChannelCount,
+    pub(crate) output_channels: ChannelCount,
+    /// Minimum value for the sample rate of the supported formats.
+    pub(crate) min_sample_rate: SampleRate,
+    /// Maximum value for the sample rate of the supported formats.
+    pub(crate) max_sample_rate: SampleRate,
+    /// Buffer size ranges supported by the device
+    pub(crate) buffer_size: SupportedBufferSize,
+    /// Type of data expected by the device.
+    pub(crate) sample_format: SampleFormat,
+}
+
 /// Common iterator types used by backend implementations.
 ///
 /// All backends use these same concrete iterator types for supported stream configurations.
 #[allow(dead_code)]
 pub(crate) mod iter {
-    use super::SupportedStreamConfigRange;
+    use super::{SupportedDuplexStreamConfigRange, SupportedStreamConfigRange};
 
-    /// Iterator type for supported input stream configurations.
+    /// Iterator type for supported simplex (input/output/loopback) stream configurations.
     ///
     /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_input_configs`](crate::traits::DeviceTrait::supported_input_configs).
-    pub type SupportedInputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
+    /// - [`DeviceTrait::supported_input_configs`](crate::traits::DeviceTrait::supported_input_configs).
+    /// - [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_output_configs).
+    /// - [`DeviceTrait::supported_loopback_configs`](crate::traits::DeviceTrait::supported_loopback_configs).
+    pub type SupportedSimplexConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
 
-    /// Iterator type for supported output stream configurations.
+    /// Iterator type for supported duplex stream configurations.
     ///
     /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_output_configs).
-    pub type SupportedOutputConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
-
-    /// Iterator type for supported loopback stream configurations.
-    ///
-    /// This is the iterator type returned by all backend implementations of
-    /// [`DeviceTrait::supported_output_configs`](crate::traits::DeviceTrait::supported_loopback_configs)
-    pub type SupportedLoopbackConfigs = std::vec::IntoIter<SupportedStreamConfigRange>;
+    /// [`DeviceTrait::supported_duplex_configs`](crate::traits::DeviceTrait::supported_duplex_configs)
+    pub type SupportedDuplexConfigs = std::vec::IntoIter<SupportedDuplexStreamConfigRange>;
 }
 
 /// Describes a single supported stream configuration, retrieved via either a
@@ -930,7 +942,7 @@ pub(crate) fn validate_stream_config(config: &StreamConfig) -> Result<(), Error>
 }
 
 // If a backend does not provide an API for retrieving supported formats, we query it with a bunch
-// of commonly used rates. This is always the case for WASAPI and is sometimes the case for ALSA.
+// of commonly used rates. This is always the case for WASAPI, OSS, and sometimes ALSA.
 #[allow(dead_code)]
 pub(crate) const COMMON_SAMPLE_RATES: &[SampleRate] = &[
     // Standard PCM rates and DSD sample rates through DSD512

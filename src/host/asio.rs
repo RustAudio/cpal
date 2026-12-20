@@ -11,15 +11,14 @@ use std::{
 };
 
 pub use self::{
-    device::{
-        Device, Devices, SupportedInputConfigs, SupportedLoopbackConfigs, SupportedOutputConfigs,
-    },
+    device::{Device, Devices},
     stream::Stream,
 };
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceId, Error, FrameCount, SampleFormat, StreamConfig,
     StreamInstant, SupportedStreamConfig,
     host::com,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -74,9 +73,8 @@ impl HostTrait for Host {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
-    type SupportedLoopbackConfigs = SupportedLoopbackConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -95,11 +93,11 @@ impl DeviceTrait for Device {
         Device::supports_output(self)
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_output_configs(self)
     }
 

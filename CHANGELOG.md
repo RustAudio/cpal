@@ -10,13 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `DeviceTrait::build_loopback_stream()`, `build_loopback_stream_raw()`, `default_loopback_config`, `supported_loopback_configs`, and `supports_loopback()` for device output tapping.
-- Breaking: `DeviceTrait::SupportedLoopbackConfigs`
 - `StreamTrait::stop` ends a stream gracefully, draining buffered audio before halting (blocking up to a caller-supplied timeout). Dropping a stream still halts immediately without draining.
 - `CallbackInfo::xrun()` reports buffer over/underruns via the data callback.
-- `DeviceTrait::build_duplex_stream()`, `build_duplex_stream_raw()`, `default_duplex_config()`, and `supports_duplex()` for capture and playback from one device-level callback.
+- `DeviceTrait::build_duplex_stream()`, `build_duplex_stream_raw()`, `default_duplex_config()`, `supported_duplex_configs()`, and `supports_duplex()` for capture and playback from one device-level callback.
 - **ALSA**: Duplex streams are now supported.
 - **AudioWorklet**: Input and duplex streams are now supported.
+- **Custom**: Duplex capabilities.
 - **JACK**: Duplex streams are now supported.
+- **OSS**: New host for FreeBSD.
 - **WebAudio**: Input and duplex streams are now supported.
 - **WebAudio**: Added support for Emscripten targets via [wasm-bindgen/Emscripten integration](https://github.com/wasm-bindgen/wasm-bindgen/issues/5237).
 
@@ -33,13 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `InputStreamTimestamp`/`OutputStreamTimestamp` merged into `StreamTimestamp`; `capture`/`playback` renamed `device`.
 - `StreamInstant` creation is now `const`.
 - `SampleFormat` methods are now `const`, and take `self`.
+- Breaking: The `DeviceTrait::SupportedInputConfigs`, `SupportedOutputConfigs`, and `SupportedLoopbackConfigs` types were all merged into `DeviceTrait::SupportedSimplexConfigs`
 - Renamed the `wasm-beep` and `audioworklet-beep` examples to `webaudio` and `audioworklet`.
 - **ALSA**: Update `alsa` dependency to 0.12.
+- **AudioWorklet**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.
 - **CoreAudio**: `DeviceDescription::interface_type()` now reports the device transport instead of only marking aggregate devices.
 - **CoreAudio**: A `None` timeout now waits indefinitely for sample rate and format changes, instead of giving up after 1 or 2 seconds.
 - **Linux**: `realtime` can now promote threads without requiring `realtime-dbus`.
 - **PipeWire**: Set `node.rate` property so that `default.clock.allowed-rates` PipeWire config works.
+- **WebAudio**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.
 - Document the interleaved sample layout in stream callbacks.
+- **JACK**: Bumped MSRV to 1.88.
 
 ### Deprecated
 
@@ -50,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Breaking: `ErrorKind::Xrun` (see UPGRADING.md).
 - Breaking: The `NullHost` (see UPRGRADING.md).
+- Breaking: Default implementations of `DeviceTrait::supports_input()` and `supports_output()`
 
 ### Fixed
 
@@ -70,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CoreAudio**: Fix stream creation taking longer than the timeout while the device changes format.
 - **CoreAudio**: Fix timestamps going stale when the device's buffer size changes during a stream.
 - **iOS**: Fix timestamps and `buffer_size()` being off when the stream sample rate differs from the hardware rate.
+- **iOS**: `supports_input()` no longer returns `true` when the audio session has no input channels.
 - **JACK**: Channel enumeration is capped at the physical system port count again.
 - **JACK**: Streams no longer panic when the server delivers a larger period than the negotiated buffer size.
 - **JACK**: `stop()` now drains by the delay last reported to the `playback` timestamp, instead of a stale port latency query.

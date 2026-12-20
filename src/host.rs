@@ -15,16 +15,15 @@ pub(crate) mod com;
 #[cfg(target_os = "android")]
 pub(crate) mod aaudio;
 
-#[cfg(any(
-    target_os = "linux",
-    target_os = "dragonfly",
-    target_os = "freebsd",
-    target_os = "netbsd"
-))]
+#[cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "netbsd"))]
 pub(crate) mod alsa;
 
 #[cfg(all(windows, feature = "asio"))]
 pub(crate) mod asio;
+
+#[rustfmt::skip]
+#[cfg(all(windows, feature = "asio-new"))]
+pub(crate) mod asio_new;
 
 #[cfg(all(
     target_arch = "wasm32",
@@ -73,8 +72,15 @@ pub(crate) mod pipewire;
 ))]
 pub(crate) mod pulseaudio;
 
+#[cfg(target_os = "freebsd")]
+pub(crate) mod oss;
+
 #[cfg(windows)]
 pub(crate) mod wasapi;
+
+#[rustfmt::skip]
+#[cfg(all(windows, feature = "wasapi-winrt"))]
+pub(crate) mod wasapi_winrt;
 
 #[cfg(all(
     target_arch = "wasm32",
@@ -91,7 +97,6 @@ pub(crate) mod custom;
     target_os = "windows",
     target_os = "linux",
     target_os = "dragonfly",
-    target_os = "freebsd",
     target_os = "netbsd",
     all(
         feature = "jack",
@@ -110,12 +115,7 @@ pub(crate) mod latch;
 /// Mutex-guarded bool with Condvar for cross-thread signaling.
 ///
 /// The bool tracks whether the notified side has acknowledged the signal.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "dragonfly",
-    target_os = "freebsd",
-    target_os = "netbsd",
-))]
+#[cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "netbsd",))]
 pub(crate) type Notify = (std::sync::Mutex<bool>, std::sync::Condvar);
 
 /// Shared error-callback type that hands the callback across thread boundaries.
@@ -225,7 +225,6 @@ pub(crate) use error_emit::try_emit_error;
 #[cfg(any(
     target_os = "linux",
     target_os = "dragonfly",
-    target_os = "freebsd",
     target_os = "netbsd",
     target_vendor = "apple",
     all(target_os = "windows", any(feature = "asio", feature = "jack")),
@@ -455,5 +454,40 @@ pub(crate) fn stop_tracks(media_stream: &web_sys::MediaStream) {
         if let Ok(track) = track.dyn_into::<web_sys::MediaStreamTrack>() {
             track.stop();
         }
+    }
+}
+
+/// Holds the MMCSS registration made by `audio_thread_priority` and reverts it on drop.
+#[cfg(all(windows, feature = "realtime"))]
+#[derive(Default)]
+struct RtPriority(Option<audio_thread_priority::RtPriorityHandle>);
+
+#[cfg(all(windows, feature = "realtime"))]
+impl Drop for RtPriority {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            // Nothing useful to do if reverting fails while the thread is exiting.
+            let _ = audio_thread_priority::demote_current_thread_from_real_time(handle);
+        }
+    }
+}
+
+/// Attempts to elevate the current thread to real-time or high-priority scheduling.
+#[cfg(all(windows, feature = "realtime"))]
+fn boost_current_thread_priority(
+    period_frames: crate::FrameCount,
+    sample_rate: crate::SampleRate,
+) -> Result<RtPriority, crate::Error> {
+    use crate::ResultExt;
+    use windows::Win32::System::Threading;
+
+    match audio_thread_priority::promote_current_thread_to_real_time(period_frames, sample_rate) {
+        Ok(handle) => Ok(RtPriority(Some(handle))),
+        Err(_) => unsafe {
+            let thread_handle = Threading::GetCurrentThread();
+            Threading::SetThreadPriority(thread_handle, Threading::THREAD_PRIORITY_TIME_CRITICAL)
+                .map(|()| RtPriority::default())
+                .context("Failed to promote audio thread to real-time priority")
+        },
     }
 }

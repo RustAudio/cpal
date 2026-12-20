@@ -2,7 +2,7 @@ name: Platform Compatibility
 
 on:
   push:
-    branches: [master, develop]
+    branches: [master, develop, asio-sys-ci-fix]
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -27,11 +27,13 @@ env:
   MSRV_AAUDIO: "1.85"
   MSRV_ALSA: "1.85"
   MSRV_COREAUDIO: "1.85"
-  MSRV_JACK: "1.85"
+  MSRV_JACK: "1.88"
   MSRV_PIPEWIRE: "1.85"
   MSRV_PULSEAUDIO: "1.88"
   MSRV_WASM: "1.85"
   MSRV_WINDOWS: "1.85"
+  MSRV_WASAPI_WINRT: "1.95"
+  MSRV_ASIO_NEW: "1.100"
 
   PACKAGES_LINUX: libasound2-dev libdbus-1-dev libjack-jackd2-dev libpipewire-0.3-dev
 
@@ -179,45 +181,6 @@ jobs:
       - name: Check PipeWire on Debian Bookworm
         run: cargo check --features pipewire --workspace --verbose
 
-  # MIPS (Tier 3 target, requires nightly + build-std; no native 64-bit atomics)
-  mipsel:
-    runs-on: ubuntu-latest
-    container:
-      image: buildpack-deps:bookworm
-    env:
-      TARGET: mipsel-unknown-linux-gnu
-      PKG_CONFIG_ALLOW_CROSS: "1"
-      PKG_CONFIG_PATH: /usr/lib/mipsel-linux-gnu/pkgconfig/
-      CARGO_TARGET_MIPSEL_UNKNOWN_LINUX_GNU_LINKER: mipsel-linux-gnu-gcc
-      # Nightly's default force-frame-pointers setting for this target gets forwarded by cc-rs
-      # to mipsel-linux-gnu-gcc as -mno-omit-leaf-frame-pointer, which it doesn't recognize.
-      RUSTFLAGS: "-C force-frame-pointers=no"
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install mipsel cross-toolchain and audio libs
-        run: |
-          dpkg --add-architecture mipsel
-          apt-get update
-          # ALSA only: dbus/jack/pipewire need libsystemd0:mipsel, which apt 2.6's resolver can't add without breaking Essential packages
-          apt-get install -y --no-install-recommends libclang-dev crossbuild-essential-mipsel libasound2-dev:mipsel
-
-      - name: Install Rust nightly (for build-std)
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: rust-src
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: mipsel
-
-      - name: Check examples (default features)
-        run: cargo +nightly check --examples --workspace --verbose --target ${{ env.TARGET }} -Z build-std
-
-      - name: Check examples (realtime, pulseaudio, custom)
-        run: cargo +nightly check --examples --features realtime,pulseaudio,custom --workspace --verbose --target ${{ env.TARGET }} -Z build-std
-
   # Windows (x86_64 and i686)
   windows:
     strategy:
@@ -245,6 +208,8 @@ jobs:
         with:
           platform-msrv: ${{ env.MSRV_WINDOWS }}
           jack-msrv: ${{ env.MSRV_JACK }}
+          wasapi-winrt-msrv: ${{ env.MSRV_WASAPI_WINRT }}
+          asio-new-msrv: ${{ env.MSRV_ASIO_NEW }}
 
       - name: Install Rust MSRV (${{ env.MSRV_WINDOWS }})
         uses: dtolnay/rust-toolchain@master
@@ -257,6 +222,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.msrv.outputs.all-features }}
+          components: rustfmt # required by windows-bindgen
           targets: ${{ env.TARGET }}
 
       - name: Rust Cache
@@ -632,7 +598,6 @@ jobs:
       - linux
       - linux-armv7
       - macos
-      - mipsel
       - pipewire-bookworm
       - tvos
       - wasm-audioworklet

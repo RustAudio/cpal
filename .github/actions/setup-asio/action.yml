@@ -12,3 +12,14 @@ runs:
         move asio\*\* asio\
         choco install asio4all
         choco install llvm
+
+    # Apparently `install` with a specific version just won't install if another version already exists?
+    - name: Upgrade LLVM to 22
+      shell: pwsh
+      run: choco upgrade llvm --version=22.1.8 --allow-downgrade -y --no-progress
+
+    - name: Point bindgen at LLVM 22
+      shell: pwsh
+      run: |
+        echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+        echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
