@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CoreAudio**: Fix sample rate changes waiting on a device that has been disconnected.
 - **CoreAudio**: Fix stream creation taking longer than the timeout while the device changes format.
 - **CoreAudio**: Fix timestamps going stale when the device's buffer size changes during a stream.
+- **CoreAudio**: The process-tap functions used for loopback recording are looked up at run time instead of being linked, so binaries built for macOS before 14.2 no longer import them. Loopback recording returns `ErrorKind::UnsupportedOperation` where they are unavailable.
 - **iOS**: Fix timestamps and `buffer_size()` being off when the stream sample rate differs from the hardware rate.
 - **iOS**: `supports_input()` no longer returns `true` when the audio session has no input channels.
 - **JACK**: Channel enumeration is capped at the physical system port count again.
