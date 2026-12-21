@@ -257,6 +257,10 @@ impl DeviceTrait for Device {
         Self::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::WebAudio
+    }
+
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Self::supported_input_configs(self)
     }

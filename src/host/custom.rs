@@ -512,6 +512,10 @@ impl DeviceTrait for Device {
         self.0.id()
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Custom
+    }
+
     fn supports_input(&self) -> bool {
         self.0.supports_input()
     }

@@ -74,6 +74,10 @@ impl DeviceTrait for MyDevice {
         Err(Error::new(ErrorKind::UnsupportedOperation))
     }
 
+    fn host(&self) -> cpal::HostId {
+        cpal::HostId::Custom
+    }
+
     fn supports_input(&self) -> bool {
         false
     }

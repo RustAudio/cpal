@@ -85,6 +85,10 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Asio
+    }
+
     fn supports_input(&self) -> bool {
         Device::supports_input(self)
     }
