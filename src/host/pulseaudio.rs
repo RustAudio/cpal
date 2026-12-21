@@ -538,6 +538,10 @@ impl DeviceTrait for Device {
             String::from_utf8_lossy(name.as_bytes()),
         ))
     }
+
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::PulseAudio
+    }
 }
 
 fn make_sample_spec(config: StreamConfig, format: protocol::SampleFormat) -> protocol::SampleSpec {

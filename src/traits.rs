@@ -171,6 +171,12 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     fn id(&self) -> Result<DeviceId, Error>;
 
+    /// The [`HostId`](crate::HostId) of the host this device belongs to.
+    ///
+    /// Unlike `self.id()?.host()`, this never fails, even if the device is unavailable or has no
+    /// stable ID.
+    fn host(&self) -> crate::HostId;
+
     /// True if the device supports audio input, otherwise false
     fn supports_input(&self) -> bool;
 

@@ -287,6 +287,10 @@ impl DeviceTrait for Device {
         ))
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::AudioWorklet
+    }
+
     fn supports_input(&self) -> bool {
         crate::host::is_get_user_media_available()
     }

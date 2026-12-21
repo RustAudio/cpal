@@ -318,6 +318,10 @@ impl DeviceTrait for Device {
             .pipe(Ok)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::WasapiWinrt
+    }
+
     fn supports_input(&self) -> bool {
         self.direction == Direction::Capture
     }

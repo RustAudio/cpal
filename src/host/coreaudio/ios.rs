@@ -183,6 +183,10 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::CoreAudio
+    }
+
     fn supports_input(&self) -> bool {
         // SAFETY: AVAudioSession methods are safe to call on the singleton instance
         unsafe { AVAudioSession::sharedInstance().inputNumberOfChannels() > 0 }
