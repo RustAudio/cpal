@@ -414,7 +414,6 @@ fn invoke_vcvars_if_not_set() {
         let parts: Vec<&str> = line.splitn(2, '=').collect();
         if parts.len() == 2 {
             unsafe { env::set_var(parts[0], parts[1]) };
-            println!("{}={}", parts[0], parts[1]);
         }
     }
 }
