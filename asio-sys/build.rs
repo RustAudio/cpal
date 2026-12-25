@@ -431,6 +431,10 @@ fn vcvars_set() -> bool {
 ///
 /// If it is still not found, it will panic.
 fn search_vcvars_all_bat() -> PathBuf {
+    if let Some(path) = find_vcvarsall_bat_with_vswhere() {
+        return path;
+    }
+
     if let Some(path) = guess_vcvars_all_bat() {
         return path;
     }
@@ -466,6 +470,45 @@ fn search_vcvars_all_bat() -> PathBuf {
             "Could not find vcvarsall.bat. Please install the latest version of Visual Studio."
         ),
     }
+}
+
+/// Searches for vcvarsall.bat with vswhere.
+///
+/// vswhere ships with Visual Studio 2017 and later and reports installations on any drive,
+/// including Build Tools.
+fn find_vcvarsall_bat_with_vswhere() -> Option<PathBuf> {
+    let vswhere = ["ProgramFiles(x86)", "ProgramFiles"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .map(|program_files| {
+            PathBuf::from(program_files)
+                .join("Microsoft Visual Studio")
+                .join("Installer")
+                .join("vswhere.exe")
+        })
+        .find(|path| path.is_file())?;
+
+    let output = Command::new(vswhere)
+        .args([
+            "-sort",
+            "-products",
+            "*",
+            "-find",
+            r"VC\Auxiliary\Build\vcvarsall.bat",
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .find(|path| path.is_file())
 }
 
 /// Guesses the location of vcvarsall.bat by searching it with certain heuristics.
