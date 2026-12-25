@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **ALSA**: Fix a remaining timestamp segfault on 32-bit platforms with a 64-bit kernel `time_t`.
 - **ALSA**: Improved enumeration accuracy for supported format, channel and rate combinations.
+- **ALSA**: Fix the capture thread busy-looping when a plugin (e.g. the PulseAudio plugin) wakes it before a full period is available.
 - **ASIO**: Fix a deadlock when dropping a `Stream` that owns another ASIO `Stream`.
 - **ASIO**: Fix loading a driver while a previous driver was still unloading.
 - **ASIO**: `Stream` no longer risks blocking or panicking in the driver callback while another stream is being created or destroyed.

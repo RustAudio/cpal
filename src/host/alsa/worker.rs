@@ -39,16 +39,31 @@ pub(super) fn input_stream_worker(
         }
         if stream.control.parked.load(Ordering::Relaxed) {
             stream.control.acknowledge_park();
+            // The PCM buffer was discarded while parked, so the frames read before are stale.
+            ctxt.frames_filled = 0;
         }
         let result = match poll_for_period(&rx, stream, &mut ctxt) {
             Ok(Poll::Pending) => continue,
-            Ok(Poll::Recover) => recover_input(stream),
+            Ok(Poll::Partial { avail_frames }) => {
+                let target = ctxt.frames_filled + avail_frames;
+                read_input(
+                    stream,
+                    &mut ctxt.transfer_buffer,
+                    &mut ctxt.frames_filled,
+                    target,
+                )
+            }
+            Ok(Poll::Recover) => {
+                ctxt.frames_filled = 0;
+                recover_input(stream)
+            }
             Ok(Poll::Ready {
                 status,
                 delay_frames,
             }) => process_input(
                 stream,
                 &mut ctxt.transfer_buffer,
+                &mut ctxt.frames_filled,
                 status,
                 delay_frames,
                 data_callback,
@@ -56,6 +71,7 @@ pub(super) fn input_stream_worker(
             Err(err) => Err(err),
         };
         if let Err(err) = result {
+            ctxt.frames_filled = 0;
             match err.kind() {
                 ErrorKind::DeviceNotAvailable => {
                     error_callback(err);
@@ -96,7 +112,7 @@ pub(super) fn output_stream_worker(
             stream.control.acknowledge_park();
         }
         let result = match poll_for_period(&rx, stream, &mut ctxt) {
-            Ok(Poll::Pending) => continue,
+            Ok(Poll::Pending | Poll::Partial { .. }) => continue,
             Ok(Poll::Recover) => recover_output(stream),
             Ok(Poll::Ready {
                 status,
@@ -126,6 +142,8 @@ pub(super) fn output_stream_worker(
 struct StreamWorkerContext {
     descriptors: Box<[libc::pollfd]>,
     transfer_buffer: Box<[u8]>,
+    // Capture only: frames of an incomplete period already read into `transfer_buffer`.
+    frames_filled: usize,
     poll_timeout: i32,
 }
 
@@ -168,6 +186,7 @@ impl StreamWorkerContext {
         Self {
             descriptors,
             transfer_buffer,
+            frames_filled: 0,
             poll_timeout,
         }
     }
@@ -215,6 +234,10 @@ fn try_resume(stream: &StreamInner) -> Result<Poll, Error> {
 
 enum Poll {
     Pending,
+    // Woken with some frames available, but too few to complete a period.
+    Partial {
+        avail_frames: usize,
+    },
     Ready {
         status: alsa::pcm::Status,
         delay_frames: usize,
@@ -231,6 +254,7 @@ fn poll_for_period(
     let StreamWorkerContext {
         ref mut descriptors,
         ref poll_timeout,
+        ref mut frames_filled,
         ..
     } = *ctxt;
 
@@ -252,7 +276,10 @@ fn poll_for_period(
                 return Ok(Poll::Recover);
             }
             // Suspend with POLLHUP/POLLERR missed: attempt hardware resume.
-            alsa::pcm::State::Suspended => return try_resume(stream),
+            alsa::pcm::State::Suspended => {
+                *frames_filled = 0;
+                return try_resume(stream);
+            }
             // No events and no error state: spurious wakeup, poll again.
             _ => {}
         }
@@ -284,6 +311,7 @@ fn poll_for_period(
         // Suspend: try hardware resume first; fall back to prepare() if unsupported.
         // BSD compat: check via PCM state rather than the Linux-specific ESTRPIPE errno.
         Err(_) if matches!(stream.handle.state(), alsa::pcm::State::Suspended) => {
+            *frames_filled = 0;
             return try_resume(stream);
         }
         // Xrun: recover via prepare() (+ start() for capture, handled by the worker).
@@ -295,13 +323,20 @@ fn poll_for_period(
     }?;
     // ALSA can have spurious wakeups where poll returns but avail < avail_min.
     // This is documented to occur with dmix (timer-driven) and other plugins.
-    // Verify we have room for at least one full period before processing.
+    // Verify there are enough frames to complete a period before processing.
     // See: https://bugzilla.kernel.org/show_bug.cgi?id=202499
     //
     // Compare in Frames (i64) so that a negative avail_frames from a buggy driver
     // naturally fails the guard rather than wrapping to a huge usize that passes it.
-    if avail_frames < stream.period_size as alsa::pcm::Frames {
-        return Ok(Poll::Pending);
+    let frames_needed = stream.period_size - *frames_filled;
+    if avail_frames < frames_needed as alsa::pcm::Frames {
+        return Ok(if avail_frames > 0 {
+            Poll::Partial {
+                avail_frames: avail_frames as usize,
+            }
+        } else {
+            Poll::Pending
+        });
     }
 
     // From the guard above we know that this poll is not a spurious wakeup,
@@ -322,41 +357,63 @@ fn recover_input(stream: &StreamInner) -> Result<(), Error> {
     Ok(())
 }
 
-// Read input data from ALSA and deliver it to the user.
-fn process_input(
+// Read input data from ALSA until `buffer` holds `target` frames, or no more are available.
+//
+// An incomplete period stays in `buffer` for the next wake-up. Taking the available frames, rather
+// than leaving them until a period is ready, matters for plugins that keep the poll fd readable
+// while a partly read fragment is pending (e.g. the PulseAudio plugin): polling again without
+// reading would then return at once, and spin.
+fn read_input(
     stream: &StreamInner,
     buffer: &mut [u8],
-    status: alsa::pcm::Status,
-    delay_frames: usize,
-    data_callback: &mut InputDataCallback,
+    frames_filled: &mut usize,
+    target: usize,
 ) -> Result<(), Error> {
-    let mut frames_read = 0;
-    while frames_read < stream.period_size {
-        match stream
-            .handle
-            .io_bytes()
-            .readi(&mut buffer[frames_read * stream.frame_size..])
-        {
-            Ok(n) => frames_read += n,
-            // EAGAIN = no frames available: skip this cycle if no progress was made,
-            // otherwise treat as an underrun (partial period cannot be delivered safely).
-            Err(err) if err.errno() == libc::EAGAIN && frames_read == 0 => return Ok(()),
+    while *frames_filled < target {
+        let range = *frames_filled * stream.frame_size..target * stream.frame_size;
+        match stream.handle.io_bytes().readi(&mut buffer[range]) {
+            Ok(n) => *frames_filled += n,
+            // No more frames available: keep what was read and continue on the next wake-up.
+            Err(err) if err.errno() == libc::EAGAIN => return Ok(()),
             // Suspend: try soft resume first, falling back to underrun recovery if the
             // hardware doesn't support it. BSD compat: check via PCM state rather than the
             // Linux-specific ESTRPIPE errno.
             Err(_) if matches!(stream.handle.state(), alsa::pcm::State::Suspended) => {
+                *frames_filled = 0;
                 return match try_resume(stream)? {
                     Poll::Recover => recover_input(stream),
                     _ => Ok(()),
                 };
             }
-            // EAGAIN with partial progress, or EPIPE: full underrun recovery required.
-            Err(err) if err.errno() == libc::EAGAIN || err.errno() == libc::EPIPE => {
+            // EPIPE: full underrun recovery required.
+            Err(err) if err.errno() == libc::EPIPE => {
+                *frames_filled = 0;
                 return recover_input(stream);
             }
             Err(err) => return Err(err.into()),
         }
     }
+    Ok(())
+}
+
+// Complete the current period from ALSA and deliver it to the user.
+fn process_input(
+    stream: &StreamInner,
+    buffer: &mut [u8],
+    frames_filled: &mut usize,
+    status: alsa::pcm::Status,
+    delay_frames: usize,
+    data_callback: &mut InputDataCallback,
+) -> Result<(), Error> {
+    // Frames read on earlier wake-ups precede those still counted in the device delay.
+    let delay_frames = delay_frames + *frames_filled;
+
+    read_input(stream, buffer, frames_filled, stream.period_size)?;
+    if *frames_filled < stream.period_size {
+        return Ok(());
+    }
+    *frames_filled = 0;
+
     if !stream.control.draining.load(Ordering::Relaxed) {
         let data = buffer.as_mut_ptr() as *mut ();
         let data = unsafe { Data::from_parts(data, stream.period_samples, stream.sample_format) };
