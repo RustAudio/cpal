@@ -20,6 +20,7 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 - [ ] Remove `ErrorKind::Xrun` match arms; read `CallbackInfo::xrun()` instead.
 - [ ] Update `SampleFormat` method calls to use `self` instead of `&self`; methods are now `const`.
 - [ ] If you relied on the `Null` host existing, implement a `CustomHost` or cfg gate your code.
+- [ ] Remove any implementations of `SizedSample` for your own types; use a built-in sample type and convert.
 
 ## 1. `DeviceTrait` and `StreamTrait` require `Send + Sync`
 
@@ -186,6 +187,15 @@ let host = cpal::default_host();
 
 [`supports_input`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_input
 [`supports_output`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_output
+
+## 11. `SizedSample` is sealed
+
+**What changed:** `SizedSample` can no longer be implemented outside of cpal.
+
+**Impact:** Using `SizedSample` as a bound is unaffected. If you implemented it for your own type, build the stream with the built-in sample type of the same format and convert in the data callback.
+
+**Why:** `Data::as_slice` and `as_slice_mut` reinterpret the audio buffer as `T` when `T::FORMAT` matches. An implementation whose memory layout did not match its `FORMAT` made that undefined behavior from safe code.
+
 ---
 
 # Upgrading from v0.17 to v0.18
