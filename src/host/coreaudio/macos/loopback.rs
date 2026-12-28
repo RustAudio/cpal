@@ -109,7 +109,15 @@ impl ProcessTapApi {
     }
 }
 
+pub(super) fn require_process_tap_api() -> Result<(), Error> {
+    ProcessTapApi::load().map(|_| ())
+}
+
 fn lookup_symbol(name: &CStr) -> Option<NonNull<c_void>> {
+    #[cfg(test)]
+    if tests::HIDE_PROCESS_TAP_API.get() {
+        return None;
+    }
     // SAFETY: `name` is NUL-terminated and `RTLD_DEFAULT` searches the loaded images.
     NonNull::new(unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) })
 }
@@ -309,11 +317,45 @@ pub fn create_audio_aggregate_device_properties(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+    use crate::traits::DeviceTrait;
+
+    thread_local! {
+        pub(super) static HIDE_PROCESS_TAP_API: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn macos_version() -> (u32, u32) {
+        let mut buffer = [0u8; 32];
+        let mut size = buffer.len();
+        // SAFETY: `buffer` holds `size` bytes, and the name is NUL-terminated.
+        let status = unsafe {
+            libc::sysctlbyname(
+                c"kern.osproductversion".as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        assert_eq!(status, 0, "kern.osproductversion is unreadable");
+        let version = CStr::from_bytes_until_nul(&buffer)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        let mut parts = version.split('.').map(|part| part.parse::<u32>().unwrap());
+        (parts.next().unwrap(), parts.next().unwrap_or(0))
+    }
+
+    fn assert_requires_macos_14_2(err: Error) {
+        assert_eq!(err.kind(), ErrorKind::UnsupportedOperation);
+        assert!(err.to_string().contains("macOS 14.2"), "{err}");
+    }
 
     #[test]
-    fn process_tap_api_loads_on_this_system() {
-        assert!(ProcessTapApi::load().is_ok());
+    fn process_tap_api_loads_exactly_from_macos_14_2() {
+        assert_eq!(ProcessTapApi::load().is_ok(), macos_version() >= (14, 2));
     }
 
     #[test]
@@ -325,13 +367,69 @@ mod tests {
     #[test]
     fn partially_missing_process_tap_api_is_unsupported() {
         let err = ProcessTapApi::load_with(|name| {
-            (name == c"AudioHardwareCreateProcessTap")
-                .then(|| lookup_symbol(name))
-                .flatten()
+            (name == c"AudioHardwareCreateProcessTap").then(NonNull::dangling)
         })
         .err()
         .unwrap();
         assert_eq!(err.kind(), ErrorKind::UnsupportedOperation);
+        assert!(
+            err.to_string().contains("AudioHardwareDestroyProcessTap"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn loopback_capabilities_follow_the_process_tap_api() {
+        let Some(device) = super::super::default_output_device() else {
+            return;
+        };
+        HIDE_PROCESS_TAP_API.set(true);
+        assert!(!device.supports_loopback());
+        assert_requires_macos_14_2(device.supported_loopback_configs().err().unwrap());
+        assert_requires_macos_14_2(device.default_loopback_config().err().unwrap());
+        HIDE_PROCESS_TAP_API.set(false);
+        assert_eq!(
+            device.supports_loopback(),
+            device.supports_output() && ProcessTapApi::load().is_ok()
+        );
+    }
+
+    #[test]
+    fn loopback_stream_is_refused_before_the_device_is_configured() {
+        let Some(device) = super::super::default_output_device() else {
+            return;
+        };
+        if device
+            .supported_input_configs()
+            .is_ok_and(|mut configs| configs.next().is_some())
+        {
+            return;
+        }
+        let unsupported_rate = 1;
+        let Ok(mut ranges) = device.supported_output_configs() else {
+            return;
+        };
+        if ranges.any(|range| {
+            (range.min_sample_rate()..=range.max_sample_rate()).contains(&unsupported_rate)
+        }) {
+            return;
+        }
+        let Ok(config) = device.default_output_config() else {
+            return;
+        };
+        HIDE_PROCESS_TAP_API.set(true);
+        let result = device.build_loopback_stream_raw(
+            crate::StreamConfig {
+                sample_rate: unsupported_rate,
+                ..config.config()
+            },
+            config.sample_format(),
+            |_, _| {},
+            |_| {},
+            None,
+        );
+        HIDE_PROCESS_TAP_API.set(false);
+        assert_requires_macos_14_2(result.err().unwrap());
     }
 
     #[test]
