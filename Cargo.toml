@@ -20,7 +20,7 @@ default = []
 # Applies platform-specific real-time scheduling and performance modes to audio threads.
 # Requires: (Linux) `CAP_SYS_NICE`, root, or `rtprio` granted via `limits.conf` or systemd
 # Platform: Android, Linux, Windows (see `realtime-dbus` for rtkit on Linux)
-realtime = ["dep:audio_thread_priority", "dep:alsa-sys"]
+realtime = ["dep:audio_thread_priority"]
 
 # Enables `realtime` and adds D-Bus/rtkit support, for RT scheduling on Linux desktop systems
 # Requires: D-Bus development libraries (libdbus-1-dev or equivalent)
@@ -30,8 +30,14 @@ realtime-dbus = ["realtime", "audio_thread_priority/with_dbus"]
 # ASIO backend for Windows
 # Provides low-latency audio I/O by bypassing the Windows audio stack
 # Requires: ASIO drivers and LLVM/Clang for build-time bindings
+# Platform: Windows
 # See README for detailed setup instructions
 asio = ["dep:asio-sys", "dep:num-traits"]
+
+# Experimental ASIO implementation with multi-driver support and no external build requirements.
+# Requires: ASIO drivers
+# Platform: Windows
+asio-new = ["dep:azo", "dep:closure-ffi", "dep:parking_lot", "dep:tap"]
 
 # Audio Worklet backend for WebAssembly
 # Provides lower-latency web audio processing compared to default Web Audio API
@@ -79,6 +85,10 @@ pulseaudio = [
   "dep:futures-util",
   "dep:portable-atomic",
 ]
+
+# New WASAPI backend using WinRT
+# Platform: Windows
+wasapi-winrt = ["dep:tap", "dep:parking_lot", "dep:wasapi", "dep:itertools"]
 
 # WebAssembly backend using wasm-bindgen
 # Enables the Web Audio API backend for browser-based audio
@@ -128,18 +138,31 @@ windows = { version = "0.62", features = [
     "Win32_System_Variant",
     "Win32_Media_Multimedia",
     "Win32_UI_Shell_PropertiesSystem",
+    "Devices_Enumeration",
+    "Media_Devices",
+    "Media_Audio",
+    "Media_Render",
+    "Media_MediaProperties"
 ] }
+windows-collections = "0.3.2"
+wasapi = { version = "0.28.0", optional = true }
+itertools = { version = "0.15.0", optional = true }
 audio_thread_priority = { version = "0.36", optional = true, default-features = false }
 asio-sys = { version = "0.5.0", path = "asio-sys", optional = true }
+azo = { version = "0.6.1", features = ["host"], optional = true }
+closure-ffi = { version = "5.2.0", optional = true }
 num-traits = { version = "0.2", optional = true }
-jack = { version = "0.13.5", optional = true }
+tap = { version = "1.0.1", optional = true }
+parking_lot = { version = "0.13.0", optional = true }
+jack = { version = "0.14.0", optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "netbsd"))'.dependencies]
+alsa = "0.12.2"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd"))'.dependencies]
-alsa = "0.12.1"
-alsa-sys = { version = "0.6.1", optional = true }
 libc = "0.2"
 audio_thread_priority = { version = "0.36", optional = true, default-features = false }
-jack = { version = "0.13.5", optional = true }
+jack = { version = "0.14.0", optional = true }
 pulseaudio = { version = "0.3", optional = true }
 futures-executor = { version = "0.3", optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true, features = [
@@ -183,7 +206,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 objc2 = { version = "0.6" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-jack = { version = "0.13.5", optional = true }
+jack = { version = "0.14.0", optional = true }
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))'.dependencies]
 block2 = "0.6"

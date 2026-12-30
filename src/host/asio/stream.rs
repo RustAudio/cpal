@@ -1,5 +1,4 @@
-extern crate asio_sys as sys;
-extern crate num_traits;
+use asio_sys as sys;
 
 use std::{
     sync::{
@@ -10,7 +9,6 @@ use std::{
     time::Duration,
 };
 
-use self::num_traits::{FromPrimitive, PrimInt};
 use super::Device;
 use crate::{
     BufferSize, CallbackInfo, Data, Error, ErrorKind, FrameCount, I24, Sample, SampleFormat,
@@ -20,6 +18,7 @@ use crate::{
         wait_for_drain,
     },
 };
+use num_traits::{FromPrimitive, PrimInt};
 
 /// Shared state for extending the 32-bit `timeGetTime()` millisecond counter into a
 /// monotonic 64-bit nanosecond value, shared between `now()` and audio callbacks.
@@ -308,8 +307,8 @@ impl Device {
                 }
             }
 
-            match (&stream_type, sample_format) {
-                (&sys::AsioSampleType::ASIOSTInt16LSB, SampleFormat::I16) => {
+            match &stream_type {
+                &sys::AsioSampleType::ASIOSTInt16LSB => {
                     process_input_callback::<i16, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -323,7 +322,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (&sys::AsioSampleType::ASIOSTInt16MSB, SampleFormat::I16) => {
+                &sys::AsioSampleType::ASIOSTInt16MSB => {
                     process_input_callback::<i16, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -338,7 +337,7 @@ impl Device {
                     );
                 }
 
-                (&sys::AsioSampleType::ASIOSTFloat32LSB, SampleFormat::F32) => {
+                &sys::AsioSampleType::ASIOSTFloat32LSB => {
                     process_input_callback::<u32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -352,7 +351,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (&sys::AsioSampleType::ASIOSTFloat32MSB, SampleFormat::F32) => {
+                &sys::AsioSampleType::ASIOSTFloat32MSB => {
                     process_input_callback::<u32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -367,7 +366,7 @@ impl Device {
                     );
                 }
 
-                (&sys::AsioSampleType::ASIOSTInt32LSB, SampleFormat::I32) => {
+                &sys::AsioSampleType::ASIOSTInt32LSB => {
                     process_input_callback::<i32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -381,7 +380,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (&sys::AsioSampleType::ASIOSTInt32MSB, SampleFormat::I32) => {
+                &sys::AsioSampleType::ASIOSTInt32MSB => {
                     process_input_callback::<i32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -396,7 +395,7 @@ impl Device {
                     );
                 }
 
-                (&sys::AsioSampleType::ASIOSTFloat64LSB, SampleFormat::F64) => {
+                &sys::AsioSampleType::ASIOSTFloat64LSB => {
                     process_input_callback::<u64, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -410,7 +409,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (&sys::AsioSampleType::ASIOSTFloat64MSB, SampleFormat::F64) => {
+                &sys::AsioSampleType::ASIOSTFloat64MSB => {
                     process_input_callback::<u64, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -425,7 +424,7 @@ impl Device {
                     );
                 }
 
-                (&sys::AsioSampleType::ASIOSTInt24LSB, SampleFormat::I24) => {
+                &sys::AsioSampleType::ASIOSTInt24LSB => {
                     process_input_callback_i24(
                         &mut data_callback,
                         &mut interleaved,
@@ -438,7 +437,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (&sys::AsioSampleType::ASIOSTInt24MSB, SampleFormat::I24) => {
+                &sys::AsioSampleType::ASIOSTInt24MSB => {
                     process_input_callback_i24(
                         &mut data_callback,
                         &mut interleaved,
@@ -452,10 +451,9 @@ impl Device {
                     );
                 }
 
-                unsupported_format_pair => unreachable!(
+                unsupported_type => unreachable!(
                     "`build_input_stream_raw` should have returned with unsupported \
-                     format {:?}",
-                    unsupported_format_pair
+                     format {unsupported_type:?}"
                 ),
             }
         });
@@ -693,8 +691,8 @@ impl Device {
             }
 
             fill_equilibrium(&mut interleaved, sample_format);
-            match (sample_format, &stream_type) {
-                (SampleFormat::I16, &sys::AsioSampleType::ASIOSTInt16LSB) => {
+            match &stream_type {
+                &sys::AsioSampleType::ASIOSTInt16LSB => {
                     process_output_callback::<i16, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -711,7 +709,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (SampleFormat::I16, &sys::AsioSampleType::ASIOSTInt16MSB) => {
+                &sys::AsioSampleType::ASIOSTInt16MSB => {
                     process_output_callback::<i16, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -728,7 +726,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (SampleFormat::F32, &sys::AsioSampleType::ASIOSTFloat32LSB) => {
+                &sys::AsioSampleType::ASIOSTFloat32LSB => {
                     process_output_callback::<u32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -748,7 +746,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::F32, &sys::AsioSampleType::ASIOSTFloat32MSB) => {
+                &sys::AsioSampleType::ASIOSTFloat32MSB => {
                     process_output_callback::<u32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -768,7 +766,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::I32, &sys::AsioSampleType::ASIOSTInt32LSB) => {
+                &sys::AsioSampleType::ASIOSTInt32LSB => {
                     process_output_callback::<i32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -785,7 +783,7 @@ impl Device {
                         xrun,
                     );
                 }
-                (SampleFormat::I32, &sys::AsioSampleType::ASIOSTInt32MSB) => {
+                &sys::AsioSampleType::ASIOSTInt32MSB => {
                     process_output_callback::<i32, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -803,7 +801,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::F64, &sys::AsioSampleType::ASIOSTFloat64LSB) => {
+                &sys::AsioSampleType::ASIOSTFloat64LSB => {
                     process_output_callback::<u64, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -823,7 +821,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::F64, &sys::AsioSampleType::ASIOSTFloat64MSB) => {
+                &sys::AsioSampleType::ASIOSTFloat64MSB => {
                     process_output_callback::<u64, _, _>(
                         &mut data_callback,
                         &mut interleaved,
@@ -843,7 +841,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::I24, &sys::AsioSampleType::ASIOSTInt24LSB) => {
+                &sys::AsioSampleType::ASIOSTInt24LSB => {
                     process_output_callback_i24::<_>(
                         &mut data_callback,
                         &mut interleaved,
@@ -858,7 +856,7 @@ impl Device {
                     );
                 }
 
-                (SampleFormat::I24, &sys::AsioSampleType::ASIOSTInt24MSB) => {
+                &sys::AsioSampleType::ASIOSTInt24MSB => {
                     process_output_callback_i24::<_>(
                         &mut data_callback,
                         &mut interleaved,
@@ -873,9 +871,9 @@ impl Device {
                     );
                 }
 
-                unsupported_format_pair => unreachable!(
+                unsupported_type => unreachable!(
                     "`build_output_stream_raw` should have returned with unsupported \
-                     format {unsupported_format_pair:?}"
+                     format {unsupported_type:?}"
                 ),
             }
         });
@@ -1022,7 +1020,7 @@ impl Device {
         let (timer_tx, timer_rx) = mpsc::channel::<Error>();
         let error_cb_for_timer = Arc::clone(&error_callback_shared);
         std::thread::Builder::new()
-            .name("cpal-asio-event-timer".into())
+            .name("cpal_asio_event_timer".into())
             .spawn(move || {
                 let mut pending: Option<Error> = None;
                 loop {

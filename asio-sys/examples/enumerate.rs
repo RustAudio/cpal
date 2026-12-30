@@ -1,9 +1,8 @@
-/* This example aims to produce the same behaviour
- * as the enumerate example in cpal
- * by Tom Gowan
- */
+//! This example aims to produce the same behaviour
+//! as the enumerate example in cpal
+//! by Tom Gowan
 
-extern crate asio_sys as sys;
+use asio_sys as sys;
 
 // This is the same data that enumerate
 // is trying to find

@@ -4,10 +4,17 @@ This guide covers breaking changes requiring code updates. See [CHANGELOG.md](CH
 
 ## Breaking Changes Checklist
 
+**Behavioral breaks:**
+- [ ] If you relied on `build_input_stream`/`build_input_stream_raw` transparently opening loopback, migrate to the loopback API.
+
+**Compile errors:**
 - [ ] If you implement a custom host, ensure your `Device` and `Stream` types are `Send + Sync`.
 - [ ] Remove any calls to the deprecated `assert_stream_send!` and `assert_stream_sync!` macros.
 - [ ] Rename `StreamTrait::play` calls to `start` (the old name still works but is deprecated).
 - [ ] If you implement a custom host, add a `StreamTrait::stop` implementation.
+- [ ] If you implement a custom host, merge input/output/loopback config types into `DeviceTrait::SupportedSimplexConfigs`.
+- [ ] If you implement a custom host, add a `DeviceTrait::SupportedDuplexConfigs` type.
+- [ ] If you implement a custom host, implement `DeviceTrait::supports_input` and `supports_output`.
 - [ ] Replace `InputCallbackInfo`/`OutputCallbackInfo` with `CallbackInfo`.
 - [ ] Replace `InputStreamTimestamp`/`OutputStreamTimestamp` with `StreamTimestamp`; `capture`/`playback` is now `device`.
 - [ ] Remove `ErrorKind::Xrun` match arms; read `CallbackInfo::xrun()` instead.
@@ -138,6 +145,47 @@ let host = cpal::default_host();
 **Why:** `NullHost` was a relic that only existed to keep unsupported targets compiling. If a no-op host is genuinely needed, a `CustomHost` can be implemented and used instead. `default_host()` is now removed on unsupported targets, so that code depending on cpal still builds there as long as it never calls `default_host()` (e.g., because it explicitly uses a `CustomHost`).
 
 [`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+
+## 7. `DeviceTrait::SupportedSimplexConfigs` type formed.
+
+**What changed:** `SupportedInput/Output/LoopbackConfigs` types were merged into a single `DeviceTrait::SupportedSimplexConfigs`.
+
+**Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
+
+**Why:** After a Loopback-specific API was added, the `SupportedInput/Output/LoopbackConfigs` types proved combersome, and have thus been merged into a single `DeviceTrait::SupportedSimplexConfigs`.
+
+[`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+[`SupportedSimplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedSimplexConfigs
+
+## 8. `DeviceTrait::SupportedDuplexConfigs` type formed.
+
+**What changed:** `DeviceTrait` has a new iterator type: `SupportedDuplexConfigs`.
+
+**Impact (custom host authors):** Add the new type to your implementation of `DeviceTrait`.
+
+**Why:** Previously, `DeviceTrait` had no `supported_duplex_configs`, it has now been added, leading to the need for a new iter type.
+
+[`CustomHost`]: https://docs.rs/cpal/latest/cpal/platform/struct.CustomHost.html
+[`SupportedDuplexConfigs`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#associatedtype.SupportedDuplexConfigs
+
+## 9. Loopback specific API added.
+
+**What changed:** A loopback-specfic API was added, allowing streams to be explicitely opened as loopback.
+
+**Why:** This fixed an issue where it would be impossible to open a device which supports input and output as loopback, and also made the intention clearer.
+
+[`build_loopback_stream`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#method.build_loopback_stream
+
+## 10. `DeviceTrait::supports_input` and `supports_output` are now required
+
+**What changed:** [`supports_input`] and [`supports_output`] no longer have default implementations.
+
+**Impact (custom host authors):** Implement both in your `DeviceTrait` implementation. The old default returned whether `supported_input_configs()`/`supported_output_configs()` yielded at least one config; a direct check of the device's direction should be cheaper.
+
+**Why:** The default built the whole supported config list just to answer yes or no, which can be expensive, and it could fail where a direction check would not.
+
+[`supports_input`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_input
+[`supports_output`]: https://docs.rs/cpal/latest/cpal/traits/trait.DeviceTrait.html#tymethod.supports_output
 ---
 
 # Upgrading from v0.17 to v0.18

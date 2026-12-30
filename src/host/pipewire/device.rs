@@ -42,7 +42,7 @@ use crate::{
             utils::{DEVICE_ICON_NAME, METADATA_NAME, audio, clock, default},
         },
     },
-    iter::{SupportedInputConfigs, SupportedOutputConfigs},
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -175,7 +175,7 @@ impl Device {
         // preventing phase drift between simultaneous input/output streams.
         properties.insert(
             *pw::keys::NODE_GROUP,
-            format!("cpal-{}", std::process::id()),
+            format!("cpal_pw_node_{}", std::process::id()),
         );
 
         properties.insert(*pw::keys::NODE_RATE, format!("1/{}", config.sample_rate));
@@ -212,9 +212,9 @@ impl Hash for Device {
 }
 
 impl DeviceTrait for Device {
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
 
     fn id(&self) -> Result<DeviceId, Error> {
         Ok(DeviceId::new(HostId::PipeWire, &self.node_name))
@@ -248,10 +248,14 @@ impl DeviceTrait for Device {
         )
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_input() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
         }
+
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]
         } else {
@@ -276,9 +280,12 @@ impl DeviceTrait for Device {
             .collect::<Vec<_>>()
             .into_iter())
     }
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         if !self.supports_output() {
-            return Ok(vec![].into_iter());
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support output",
+            ));
         }
         let rates: &[SampleRate] = if self.allow_rates.is_empty() {
             &[self.rate]
@@ -385,7 +392,7 @@ impl DeviceTrait for Device {
         let data_callback = crate::host::monotonic_input_callback(data_callback);
         let start = std::time::Instant::now();
         let handle = thread::Builder::new()
-            .name("pw_in".to_owned())
+            .name("cpal_pw_in".to_owned())
             .spawn(move || {
                 let _pw = PwInitGuard::new();
                 let properties = device.pw_properties(DeviceDirection::Input, &config);
@@ -583,7 +590,7 @@ impl DeviceTrait for Device {
         let data_callback = crate::host::monotonic_output_callback(data_callback);
         let start = std::time::Instant::now();
         let handle = thread::Builder::new()
-            .name("pw_out".to_owned())
+            .name("cpal_pw_out".to_owned())
             .spawn(move || {
                 let _pw = PwInitGuard::new();
                 let properties = device.pw_properties(DeviceDirection::Output, &config);

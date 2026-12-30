@@ -57,8 +57,8 @@ pub mod asio;
 /// }
 /// ```
 ///
-/// And so on for Device, Devices, Host, Stream, SupportedInputConfigs,
-/// SupportedOutputConfigs and all their necessary trait implementations.
+/// And so on for Device, Devices, Host, Stream, SupportedSimplexConfigs
+/// and all their necessary trait implementations.
 macro_rules! impl_platform_host {
     ($($(#[cfg($feat: meta)])? $HostVariant:ident $($HostName:literal)? => $Host:ty),* $(,)?) => {
         /// All hosts supported by CPAL on this platform.
@@ -94,15 +94,15 @@ macro_rules! impl_platform_host {
         #[must_use = "If the stream is not stored it will not play."]
         pub struct Stream(StreamInner);
 
-        /// The `SupportedInputConfigs` iterator associated with the platform's dynamically
-        /// dispatched [`Host`] type.
+        /// The simplex config iterator associated with the platform's dynamically dispatched
+        /// [`Host`] type.
         #[derive(Clone)]
-        pub struct SupportedInputConfigs(SupportedInputConfigsInner);
+        pub struct SupportedSimplexConfigs(SupportedSimplexConfigsInner);
 
-        /// The `SupportedOutputConfigs` iterator associated with the platform's dynamically
+        /// The `SupportedDuplexConfigs` iterator associated with the platform's dynamically
         /// dispatched [`Host`] type.
         #[derive(Clone)]
-        pub struct SupportedOutputConfigs(SupportedOutputConfigsInner);
+        pub struct SupportedDuplexConfigs(SupportedDuplexConfigsInner);
 
         /// Unique identifier for available hosts on the platform.
         ///
@@ -121,6 +121,7 @@ macro_rules! impl_platform_host {
         /// - `"coreaudio"` - CoreAudio
         /// - `"custom"` - Custom host (requires `custom` feature)
         /// - `"jack"` - JACK Audio Connection Kit
+        /// - `"oss"` - Open Sound System
         /// - `"wasapi"` - Windows Audio Session API
         /// - `"webaudio"` - Web Audio API
         ///
@@ -196,18 +197,18 @@ macro_rules! impl_platform_host {
         }
 
         #[derive(Clone)]
-        enum SupportedInputConfigsInner {
+        enum SupportedSimplexConfigsInner {
             $(
                 $(#[cfg($feat)])?
-                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedInputConfigs),
+                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedSimplexConfigs),
             )*
         }
 
         #[derive(Clone)]
-        enum SupportedOutputConfigsInner {
+        enum SupportedDuplexConfigsInner {
             $(
                 $(#[cfg($feat)])?
-                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedOutputConfigs),
+                $HostVariant(<<$Host as crate::traits::HostTrait>::Device as crate::traits::DeviceTrait>::SupportedDuplexConfigs),
             )*
         }
 
@@ -337,14 +338,14 @@ macro_rules! impl_platform_host {
             }
         }
 
-        impl Iterator for SupportedInputConfigs {
+        impl Iterator for SupportedSimplexConfigs {
             type Item = crate::SupportedStreamConfigRange;
 
             fn next(&mut self) -> Option<Self::Item> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedInputConfigsInner::$HostVariant(ref mut s) => s.next(),
+                        SupportedSimplexConfigsInner::$HostVariant(ref mut s) => s.next(),
                     )*
                 }
             }
@@ -353,20 +354,20 @@ macro_rules! impl_platform_host {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedInputConfigsInner::$HostVariant(ref d) => d.size_hint(),
+                        SupportedSimplexConfigsInner::$HostVariant(ref d) => d.size_hint(),
                     )*
                 }
             }
         }
 
-        impl Iterator for SupportedOutputConfigs {
-            type Item = crate::SupportedStreamConfigRange;
+        impl Iterator for SupportedDuplexConfigs {
+            type Item = crate::SupportedDuplexStreamConfigRange;
 
             fn next(&mut self) -> Option<Self::Item> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedOutputConfigsInner::$HostVariant(ref mut s) => s.next(),
+                        SupportedDuplexConfigsInner::$HostVariant(ref mut s) => s.next(),
                     )*
                 }
             }
@@ -375,15 +376,15 @@ macro_rules! impl_platform_host {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
-                        SupportedOutputConfigsInner::$HostVariant(ref d) => d.size_hint(),
+                        SupportedDuplexConfigsInner::$HostVariant(ref d) => d.size_hint(),
                     )*
                 }
             }
         }
 
         impl crate::traits::DeviceTrait for Device {
-            type SupportedInputConfigs = SupportedInputConfigs;
-            type SupportedOutputConfigs = SupportedOutputConfigs;
+            type SupportedSimplexConfigs = SupportedSimplexConfigs;
+            type SupportedDuplexConfigs = SupportedDuplexConfigs;
             type Stream = Stream;
 
             fn description(&self) -> Result<crate::DeviceDescription, crate::Error> {
@@ -422,27 +423,62 @@ macro_rules! impl_platform_host {
                 }
             }
 
-            fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, crate::Error> {
+            fn supports_loopback(&self) -> bool {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d.supports_loopback(),
+                    )*
+                }
+            }
+
+            fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => {
                             d.supported_input_configs()
-                                .map(SupportedInputConfigsInner::$HostVariant)
-                                .map(SupportedInputConfigs)
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
                         }
                     )*
                 }
             }
 
-            fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, crate::Error> {
+            fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
                 match self.0 {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => {
                             d.supported_output_configs()
-                                .map(SupportedOutputConfigsInner::$HostVariant)
-                                .map(SupportedOutputConfigs)
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
+                        }
+                    )*
+                }
+            }
+
+            fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => {
+                            d.supported_loopback_configs()
+                                .map(SupportedSimplexConfigsInner::$HostVariant)
+                                .map(SupportedSimplexConfigs)
+                        }
+                    )*
+                }
+            }
+
+            fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => {
+                            d.supported_duplex_configs()
+                                .map(SupportedDuplexConfigsInner::$HostVariant)
+                                .map(SupportedDuplexConfigs)
                         }
                     )*
                 }
@@ -462,6 +498,15 @@ macro_rules! impl_platform_host {
                     $(
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => d.default_output_config(),
+                    )*
+                }
+            }
+
+            fn default_loopback_config(&self) -> Result<crate::SupportedStreamConfig, crate::Error> {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d.default_loopback_config(),
                     )*
                 }
             }
@@ -512,6 +557,35 @@ macro_rules! impl_platform_host {
                         $(#[cfg($feat)])?
                         DeviceInner::$HostVariant(ref d) => d
                             .build_output_stream_raw(
+                                config,
+                                sample_format,
+                                data_callback,
+                                error_callback,
+                                timeout,
+                            )
+                            .map(StreamInner::$HostVariant)
+                            .map(Stream::from),
+                    )*
+                }
+            }
+
+            fn build_loopback_stream_raw<D, E>(
+                &self,
+                config: crate::StreamConfig,
+                sample_format: crate::SampleFormat,
+                data_callback: D,
+                error_callback: E,
+                timeout: Option<std::time::Duration>,
+            ) -> Result<Self::Stream, crate::Error>
+            where
+                D: FnMut(&crate::Data, &crate::CallbackInfo) + Send + 'static,
+                E: FnMut(crate::Error) + Send + 'static,
+            {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(ref d) => d
+                            .build_loopback_stream_raw(
                                 config,
                                 sample_format,
                                 data_callback,
@@ -867,7 +941,10 @@ macro_rules! __cpal_select_host_name {
 mod platform_impl {
     #[cfg(feature = "jack")]
     use super::JackHost;
+    #[cfg(not(target_os = "freebsd"))]
     use crate::host::alsa::Host as AlsaHost;
+    #[cfg(target_os = "freebsd")]
+    use crate::host::oss::Host as OssHost;
     #[cfg(feature = "pipewire")]
     use crate::host::pipewire::Host as PipeWireHost;
     #[cfg(feature = "pulseaudio")]
@@ -876,12 +953,14 @@ mod platform_impl {
         #[cfg(feature = "pipewire")] PipeWire => PipeWireHost,
         #[cfg(feature = "pulseaudio")] PulseAudio => PulseAudioHost,
         #[cfg(feature = "jack")] Jack "JACK" => JackHost,
-        Alsa "ALSA" => AlsaHost,
+        #[cfg(target_os = "freebsd")] Oss "OSS" => OssHost,
+        #[cfg(not(target_os = "freebsd"))] Alsa "ALSA" => AlsaHost,
         #[cfg(feature = "custom")] Custom => super::CustomHost,
     );
 
     /// The default host for the current compilation target platform.
     pub fn default_host() -> Host {
+        // Try sound servers first, pw -> pulse -> then fallback to low-level: alsa (linux, and others for now) / oss (freebsd)
         #[cfg(feature = "pipewire")]
         if <PipeWireHost as crate::traits::HostTrait>::is_available() {
             if let Ok(host) = PipeWireHost::new() {
@@ -894,8 +973,13 @@ mod platform_impl {
                 return host.into();
             }
         }
-        AlsaHost::new()
-            .expect("the default host should always be available")
+
+        #[cfg(target_os = "freebsd")]
+        let host = OssHost::new();
+        #[cfg(not(target_os = "freebsd"))]
+        let host = AlsaHost::new();
+
+        host.expect("the default host should always be available")
             .into()
     }
 }
@@ -963,17 +1047,30 @@ mod platform_impl {
     use super::JackHost;
     #[cfg(feature = "asio")]
     use crate::host::asio::Host as AsioHost;
+    #[cfg(feature = "asio-new")]
+    use crate::host::asio_new::Host as AsioNewHost;
     use crate::host::wasapi::Host as WasapiHost;
+    #[cfg(feature = "wasapi-winrt")]
+    use crate::host::wasapi_winrt::Host as WasapiWinrtHost;
 
     impl_platform_host!(
         #[cfg(feature = "asio")] Asio "ASIO" => AsioHost,
+        #[cfg(feature = "asio-new")] AsioNew "ASIOnew" => AsioNewHost,
         Wasapi "WASAPI" => WasapiHost,
+        #[cfg(feature = "wasapi-winrt")]
+        WasapiWinrt "WASAPI_winrt" => WasapiWinrtHost,
         #[cfg(feature = "jack")] Jack "JACK" => JackHost,
         #[cfg(feature = "custom")] Custom => super::CustomHost,
     );
 
     /// The default host for the current compilation target platform.
     pub fn default_host() -> Host {
+        #[cfg(feature = "wasapi-winrt")]
+        return WasapiWinrtHost::new()
+            .expect("the default host should always be available")
+            .into();
+
+        #[cfg(not(feature = "wasapi-winrt"))]
         WasapiHost::new()
             .expect("the default host should always be available")
             .into()

@@ -6,10 +6,6 @@
 //! Uses a delay of `LATENCY_MS` milliseconds in case the default input and output streams are not
 //! precisely synchronised.
 
-extern crate anyhow;
-extern crate cpal;
-extern crate ringbuf;
-
 use cpal::{
     CallbackInfo, Error, ErrorKind, Sample, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
@@ -21,7 +17,7 @@ use ringbuf::{
 
 const LATENCY_MS: f32 = 1000.0;
 
-pub fn run_example() -> Result<(), anyhow::Error> {
+pub fn run_example() -> Result<(), cpal::Error> {
     let host = cpal::default_host();
 
     // Default devices.

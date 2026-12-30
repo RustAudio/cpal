@@ -3,7 +3,7 @@
 //! ASIO is available on Windows with the `asio` feature.
 //! See the project README for setup instructions.
 
-extern crate asio_sys as sys;
+use asio_sys as sys;
 
 use std::{
     sync::{Arc, OnceLock},
@@ -11,13 +11,14 @@ use std::{
 };
 
 pub use self::{
-    device::{Device, Devices, SupportedInputConfigs, SupportedOutputConfigs},
+    device::{Device, Devices},
     stream::Stream,
 };
 use crate::{
     CallbackInfo, Data, DeviceDescription, DeviceId, Error, FrameCount, SampleFormat, StreamConfig,
     StreamInstant, SupportedStreamConfig,
     host::com,
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
@@ -72,8 +73,8 @@ impl HostTrait for Host {
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -84,11 +85,19 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supports_input(&self) -> bool {
+        Device::supports_input(self)
+    }
+
+    fn supports_output(&self) -> bool {
+        Device::supports_output(self)
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_output_configs(self)
     }
 

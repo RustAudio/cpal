@@ -1,8 +1,5 @@
 #![allow(dead_code)]
 
-extern crate anyhow;
-extern crate cpal;
-
 use cpal::{
     CallbackInfo, Device, Error, ErrorKind, FromSample, I24, Sample, SampleFormat, SizedSample,
     StreamConfig,
@@ -24,13 +21,11 @@ fn main() {
         SampleFormat::I16 => run::<i16>(&device, config.into()).unwrap(),
         SampleFormat::I24 => run::<I24>(&device, config.into()).unwrap(),
         SampleFormat::I32 => run::<i32>(&device, config.into()).unwrap(),
-        // SampleFormat::I48 => run::<I48>(&device, config.into()).unwrap(),
         SampleFormat::I64 => run::<i64>(&device, config.into()).unwrap(),
         SampleFormat::U8 => run::<u8>(&device, config.into()).unwrap(),
         SampleFormat::U16 => run::<u16>(&device, config.into()).unwrap(),
         // SampleFormat::U24 => run::<U24>(&device, config.into()).unwrap(),
         SampleFormat::U32 => run::<u32>(&device, config.into()).unwrap(),
-        // SampleFormat::U48 => run::<U48>(&device, config.into()).unwrap(),
         SampleFormat::U64 => run::<u64>(&device, config.into()).unwrap(),
         SampleFormat::F32 => run::<f32>(&device, config.into()).unwrap(),
         SampleFormat::F64 => run::<f64>(&device, config.into()).unwrap(),
@@ -38,7 +33,7 @@ fn main() {
     }
 }
 
-fn run<T>(device: &Device, config: StreamConfig) -> Result<(), anyhow::Error>
+fn run<T>(device: &Device, config: StreamConfig) -> Result<(), cpal::Error>
 where
     T: SizedSample + FromSample<f32>,
 {

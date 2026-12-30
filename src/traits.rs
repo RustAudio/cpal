@@ -15,7 +15,7 @@ use crate::{
     BufferSize, CallbackInfo, ChannelCount, Data, DeviceDescription, DeviceId, DuplexCallbackInfo,
     DuplexStreamConfig, Error, ErrorKind, InputDevices, OutputDevices, SAMPLE_RATE_48K,
     SAMPLE_RATE_CD, SampleFormat, SampleRate, SizedSample, StreamConfig, StreamInstant,
-    SupportedStreamConfig, SupportedStreamConfigRange,
+    SupportedDuplexStreamConfigRange, SupportedStreamConfig, SupportedStreamConfigRange,
 };
 
 /// A [`Host`] provides access to the available audio devices on the system.
@@ -56,9 +56,11 @@ pub trait HostTrait {
     ///
     /// - [`ErrorKind::HostUnavailable`] if the host has become unreachable (e.g. the audio
     ///   daemon crashed or was stopped).
+    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to enumerate devices.
     /// - [`ErrorKind::BackendError`] for unclassifiable backend failures.
     ///
     /// [`ErrorKind::HostUnavailable`]: crate::ErrorKind::HostUnavailable
+    /// [`ErrorKind::PermissionDenied`]: crate::ErrorKind::PermissionDenied
     /// [`ErrorKind::BackendError`]: crate::ErrorKind::BackendError
     fn devices(&self) -> Result<Self::Devices, Error>;
 
@@ -127,16 +129,18 @@ pub trait HostTrait {
 /// Please note that `Device`s may become invalid if they get disconnected. Therefore, all the
 /// methods that involve a device return a `Result` allowing the user to handle this case.
 pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
-    /// The iterator type yielding supported input stream formats.
-    type SupportedInputConfigs: Iterator<Item = SupportedStreamConfigRange>;
-    /// The iterator type yielding supported output stream formats.
-    type SupportedOutputConfigs: Iterator<Item = SupportedStreamConfigRange>;
-    /// The stream type created by [`build_input_stream_raw`] and [`build_output_stream_raw`],
-    /// and [`build_duplex_stream_raw`].
+    /// The iterator type yielding supported simplex (input/ouput/loopback) stream formats.
+    type SupportedSimplexConfigs: Iterator<Item = SupportedStreamConfigRange>;
+    /// The iterator type yielding supported duplex stream formats.
+    type SupportedDuplexConfigs: Iterator<Item = SupportedDuplexStreamConfigRange>;
+
+    /// The stream type created by [`build_input_stream_raw`], [`build_output_stream_raw`],
+    /// [`build_duplex_stream_raw`], and [`build_loopback_stream_raw`]
     ///
     /// [`build_input_stream_raw`]: Self::build_input_stream_raw
     /// [`build_output_stream_raw`]: Self::build_output_stream_raw
     /// [`build_duplex_stream_raw`]: Self::build_duplex_stream_raw
+    /// [`build_loopback_stream_raw`]: Self::build_loopback_stream_raw
     type Stream: StreamTrait;
 
     /// Structured description of the device with metadata.
@@ -168,14 +172,14 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     fn id(&self) -> Result<DeviceId, Error>;
 
     /// True if the device supports audio input, otherwise false
-    fn supports_input(&self) -> bool {
-        self.supported_input_configs()
-            .is_ok_and(|mut iter| iter.next().is_some())
-    }
+    fn supports_input(&self) -> bool;
 
     /// True if the device supports audio output, otherwise false
-    fn supports_output(&self) -> bool {
-        self.supported_output_configs()
+    fn supports_output(&self) -> bool;
+
+    /// True if the device supports reading what is being outputted, otherwise false
+    fn supports_loopback(&self) -> bool {
+        self.supported_loopback_configs()
             .is_ok_and(|mut iter| iter.next().is_some())
     }
 
@@ -200,7 +204,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error>;
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error>;
 
     /// An iterator yielding output stream configurations that are supported by the device.
     ///
@@ -214,7 +218,45 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error>;
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error>;
+
+    /// An iterator yielding loopback stream configurations that are supported by the device.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::UnsupportedConfig`] if the backend could not determine what the device
+    ///   supports.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support loopback.
+    ///
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "loopback streams are not supported by this host",
+        ))
+    }
+
+    /// An iterator yielding duplex stream configurations that are supported by the device.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::UnsupportedConfig`] if the backend could not determine what the device
+    ///   supports.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support duplex.
+    ///
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    fn supported_duplex_configs(&self) -> Result<Self::SupportedDuplexConfigs, Error> {
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "duplex streams are not supported by this host",
+        ))
+    }
 
     /// The default input stream configuration for the device.
     ///
@@ -241,6 +283,24 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
     /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error>;
+
+    /// The default loopback stream configuration for the device.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::UnsupportedConfig`] if the device has no default output configuration.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support output.
+    ///
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "loopback streams are not supported by this host",
+        ))
+    }
 
     /// The default duplex stream configuration for the device.
     ///
@@ -269,7 +329,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
         if !self.supports_duplex() {
             return Err(Error::with_message(
                 ErrorKind::UnsupportedOperation,
-                "duplex streams are not supported by this device",
+                "duplex streams are not supported by this host",
             ));
         }
 
@@ -365,8 +425,9 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     ///
     /// * `config` - The stream configuration including sample rate, channels, and buffer size.
     /// * `data_callback` - Called periodically with captured audio data. The callback receives
-    ///   a slice of samples in the format `T` and timing information. It is real-time code: see
-    ///   the [crate documentation](crate) for what you must not do in it.
+    ///   a slice of [interleaved samples](Data#sample-layout) in the format `T` and timing
+    ///   information. It is real-time code: see the [crate documentation](crate) for what you
+    ///   must not do in it.
     /// * `error_callback` - Called when a stream error occurs (e.g., device disconnected).
     /// * `timeout` - Time to wait for the backend to initialize the stream. `None` waits
     ///   indefinitely; `Some(duration)` limits how long to wait. Note: not all backends honor
@@ -421,10 +482,11 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     ///
     /// * `config` - The stream configuration including sample rate, channels, and buffer size.
     /// * `data_callback` - Called periodically to fill the output buffer. The callback receives
-    ///   a mutable slice of samples in the format `T` to be filled with audio data, along with
-    ///   timing information. The slice is pre-filled with silence, so a callback that writes
-    ///   fewer samples than the slice holds leaves the remainder silent rather than stale. It is
-    ///   real-time code: see the [crate documentation](crate) for what you must not do in it.
+    ///   a mutable slice of [interleaved samples](Data#sample-layout) in the format `T` to be
+    ///   filled with audio data, along with timing information. The slice is pre-filled with
+    ///   silence, so a callback that writes fewer samples than the slice holds leaves the
+    ///   remainder silent rather than stale. It is real-time code: see the
+    ///   [crate documentation](crate) for what you must not do in it.
     /// * `error_callback` - Called when a stream error occurs (e.g., device disconnected).
     /// * `timeout` - Time to wait for the backend to initialize the stream. `None` waits
     ///   indefinitely; `Some(duration)` limits how long to wait. Note: not all backends honor
@@ -464,6 +526,139 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
             move |data, info| {
                 data_callback(
                     data.as_slice_mut()
+                        .expect("host supplied incorrect sample type"),
+                    info,
+                )
+            },
+            error_callback,
+            timeout,
+        )
+    }
+
+    /// Create a loopback stream.
+    ///
+    /// # Parameters
+    ///
+    /// * `config` - The stream configuration including sample rate, channels, and buffer size.
+    /// * `data_callback` - Called periodically with captured audio data. The callback receives
+    ///   a slice of [interleaved samples](Data#sample-layout) in the format `T` and timing
+    ///   information. It is real-time code: see the [crate documentation](crate) for what you
+    ///   must not do in it.
+    /// * `error_callback` - Called when a stream error occurs (e.g., device disconnected).
+    /// * `timeout` - Time to wait for the backend to initialize the stream. `None` waits
+    ///   indefinitely; `Some(duration)` limits how long to wait. Note: not all backends honor
+    ///   this value.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::UnsupportedConfig`] if the sample rate, channel count, buffer size, or
+    ///   sample format is not supported by the device.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support input streams.
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::DeviceBusy`] if the device is temporarily in use by another application.
+    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to access the device.
+    /// - [`ErrorKind::InvalidInput`] if the configuration parameters are invalid.
+    ///
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::DeviceBusy`]: crate::ErrorKind::DeviceBusy
+    /// [`ErrorKind::PermissionDenied`]: crate::ErrorKind::PermissionDenied
+    /// [`ErrorKind::InvalidInput`]: crate::ErrorKind::InvalidInput
+    fn build_loopback_stream<T, D, E>(
+        &self,
+        config: StreamConfig,
+        mut data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        T: SizedSample,
+        D: FnMut(&[T], &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.build_loopback_stream_raw(
+            config,
+            T::FORMAT,
+            move |data, info| {
+                data_callback(
+                    data.as_slice()
+                        .expect("host supplied incorrect sample type"),
+                    info,
+                )
+            },
+            error_callback,
+            timeout,
+        )
+    }
+
+    /// Create a duplex stream that captures input and renders output from one device-level
+    /// callback.
+    ///
+    /// cpal does not compensate for drift between the two directions, and does not mix or remap
+    /// channels between them. Each buffer contains [interleaved samples](Data#sample-layout)
+    /// grouped by its own channel count.
+    ///
+    /// # Parameters
+    ///
+    /// * `config` - Channels, sample rate, and buffer size shared by both directions.
+    /// * `data_callback` - Called periodically with captured input and a mutable output buffer. It
+    ///   is real-time code: see the [crate documentation](crate) for what you must not do in it.
+    /// * `error_callback` - Called when a stream error occurs (e.g., device disconnected).
+    /// * `timeout` - Time to wait for the backend to initialize the stream. `None` waits
+    ///   indefinitely; `Some(duration)` limits how long to wait. Note: not all backends honor
+    ///   this value.
+    ///
+    /// # Errors
+    ///
+    /// - [`ErrorKind::UnsupportedOperation`] if the host or device does not support duplex
+    ///   streams.
+    /// - [`ErrorKind::UnsupportedConfig`] if the sample rate, channel counts, buffer size, or
+    ///   sample format is not supported by the device.
+    /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
+    /// - [`ErrorKind::DeviceBusy`] if the device is temporarily in use by another application.
+    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to access the device
+    ///   (e.g. microphone access on macOS).
+    /// - [`ErrorKind::InvalidInput`] if the configuration parameters are invalid.
+    /// - [`ErrorKind::StreamInvalidated`] if the device's sample rate or buffer size changed
+    ///   during stream creation, or an internal lock was poisoned.
+    /// - [`ErrorKind::ResourceExhausted`] if the host fails to spawn an internal monitoring
+    ///   thread.
+    /// - [`ErrorKind::BackendError`] for unclassified backend failures.
+    ///
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
+    /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
+    /// [`ErrorKind::DeviceBusy`]: crate::ErrorKind::DeviceBusy
+    /// [`ErrorKind::PermissionDenied`]: crate::ErrorKind::PermissionDenied
+    /// [`ErrorKind::InvalidInput`]: crate::ErrorKind::InvalidInput
+    /// [`ErrorKind::StreamInvalidated`]: crate::ErrorKind::StreamInvalidated
+    /// [`ErrorKind::ResourceExhausted`]: crate::ErrorKind::ResourceExhausted
+    /// [`ErrorKind::BackendError`]: crate::ErrorKind::BackendError
+    fn build_duplex_stream<I, O, D, E>(
+        &self,
+        config: DuplexStreamConfig,
+        mut data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        I: SizedSample,
+        O: SizedSample,
+        D: FnMut(&[I], &mut [O], &DuplexCallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        self.build_duplex_stream_raw(
+            config,
+            I::FORMAT,
+            O::FORMAT,
+            move |input, output, info| {
+                data_callback(
+                    input
+                        .as_slice()
+                        .expect("host supplied incorrect sample type"),
+                    output
+                        .as_slice_mut()
                         .expect("host supplied incorrect sample type"),
                     info,
                 )
@@ -565,16 +760,17 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
         D: FnMut(&mut Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static;
 
-    /// Create a duplex stream that captures input and renders output from one device-level
-    /// callback.
+    /// Create a dynamically typed loopback stream.
     ///
-    /// cpal does not compensate for drift between the two directions, and does not mix or remap
-    /// channels between them.
+    /// This method allows working with sample data as raw bytes, useful when the sample
+    /// format is determined at runtime. For compile-time known formats, prefer
+    /// [`build_loopback_stream`](Self::build_loopback_stream).
     ///
     /// # Parameters
     ///
-    /// * `config` - Channels, sample rate, and buffer size shared by both directions.
-    /// * `data_callback` - Called periodically with captured input and a mutable output buffer. It
+    /// * `config` - The stream configuration including sample rate, channels, and buffer size.
+    /// * `sample_format` - The sample format of the audio data.
+    /// * `data_callback` - Called periodically with captured audio data as a [`Data`] buffer. It
     ///   is real-time code: see the [crate documentation](crate) for what you must not do in it.
     /// * `error_callback` - Called when a stream error occurs (e.g., device disconnected).
     /// * `timeout` - Time to wait for the backend to initialize the stream. `None` waits
@@ -583,61 +779,36 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::UnsupportedOperation`] if the host or device does not support duplex
-    ///   streams.
-    /// - [`ErrorKind::UnsupportedConfig`] if the sample rate, channel counts, buffer size, or
+    /// - [`ErrorKind::UnsupportedConfig`] if the sample rate, channel count, buffer size, or
     ///   sample format is not supported by the device.
+    /// - [`ErrorKind::UnsupportedOperation`] if the device does not support input streams.
     /// - [`ErrorKind::DeviceNotAvailable`] if the device has been disconnected.
     /// - [`ErrorKind::DeviceBusy`] if the device is temporarily in use by another application.
-    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to access the device
-    ///   (e.g. microphone access on macOS).
+    /// - [`ErrorKind::PermissionDenied`] if the process lacks permission to access the device.
     /// - [`ErrorKind::InvalidInput`] if the configuration parameters are invalid.
-    /// - [`ErrorKind::StreamInvalidated`] if the device's sample rate or buffer size changed
-    ///   during stream creation, or an internal lock was poisoned.
-    /// - [`ErrorKind::ResourceExhausted`] if the host fails to spawn an internal monitoring
-    ///   thread.
-    /// - [`ErrorKind::BackendError`] for unclassified backend failures.
     ///
-    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
     /// [`ErrorKind::UnsupportedConfig`]: crate::ErrorKind::UnsupportedConfig
+    /// [`ErrorKind::UnsupportedOperation`]: crate::ErrorKind::UnsupportedOperation
     /// [`ErrorKind::DeviceNotAvailable`]: crate::ErrorKind::DeviceNotAvailable
     /// [`ErrorKind::DeviceBusy`]: crate::ErrorKind::DeviceBusy
     /// [`ErrorKind::PermissionDenied`]: crate::ErrorKind::PermissionDenied
     /// [`ErrorKind::InvalidInput`]: crate::ErrorKind::InvalidInput
-    /// [`ErrorKind::StreamInvalidated`]: crate::ErrorKind::StreamInvalidated
-    /// [`ErrorKind::ResourceExhausted`]: crate::ErrorKind::ResourceExhausted
-    /// [`ErrorKind::BackendError`]: crate::ErrorKind::BackendError
-    fn build_duplex_stream<I, O, D, E>(
+    fn build_loopback_stream_raw<D, E>(
         &self,
-        config: DuplexStreamConfig,
-        mut data_callback: D,
-        error_callback: E,
-        timeout: Option<Duration>,
+        _config: StreamConfig,
+        _sample_format: SampleFormat,
+        _data_callback: D,
+        _error_callback: E,
+        _timeout: Option<Duration>,
     ) -> Result<Self::Stream, Error>
     where
-        I: SizedSample,
-        O: SizedSample,
-        D: FnMut(&[I], &mut [O], &DuplexCallbackInfo) + Send + 'static,
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
         E: FnMut(Error) + Send + 'static,
     {
-        self.build_duplex_stream_raw(
-            config,
-            I::FORMAT,
-            O::FORMAT,
-            move |input, output, info| {
-                data_callback(
-                    input
-                        .as_slice()
-                        .expect("host supplied incorrect sample type"),
-                    output
-                        .as_slice_mut()
-                        .expect("host supplied incorrect sample type"),
-                    info,
-                )
-            },
-            error_callback,
-            timeout,
-        )
+        Err(Error::with_message(
+            ErrorKind::UnsupportedOperation,
+            "loopback streams are not supported by this host",
+        ))
     }
 
     /// Create a dynamically typed synchronized duplex stream.
@@ -664,7 +835,7 @@ pub trait DeviceTrait: PartialEq + Eq + Hash + Debug + Display + Send + Sync {
     {
         Err(Error::with_message(
             ErrorKind::UnsupportedOperation,
-            "duplex streams are not supported by this device",
+            "duplex streams are not supported by this host",
         ))
     }
 }

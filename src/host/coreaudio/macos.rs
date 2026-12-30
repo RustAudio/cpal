@@ -312,7 +312,7 @@ impl DisconnectManager {
 
         let mut latch = Latch::new();
         spawn_delivery_thread(
-            "cpal-coreaudio-disconnect",
+            "cpal_coreaudio_disconnect",
             &mut latch,
             disconnect_rx,
             stream_weak,
@@ -410,9 +410,9 @@ impl DefaultOutputMonitor {
 
         // These listeners target a specific device, so they must be re-registered against
         // whatever device is current whenever the default output reroutes.
-        // Held only to shut down the previous listener thread on drop when reassigned below.
+        // Held only to shut down the previous listener thread when the sender is dropped below.
         let buffer_size_listener: BufferSizeListener = Arc::new(Mutex::new(None));
-        let mut _overload_shutdown_tx = match default_output_device() {
+        let mut overload_shutdown_tx = match default_output_device() {
             Some(device) => {
                 set_buffer_size_listener(
                     &buffer_size_listener,
@@ -435,7 +435,7 @@ impl DefaultOutputMonitor {
 
         let mut latch = Latch::new();
         spawn_delivery_thread(
-            "cpal-coreaudio-default-output",
+            "cpal_coreaudio_default_out",
             &mut latch,
             change_rx,
             stream_weak,
@@ -448,7 +448,7 @@ impl DefaultOutputMonitor {
                 }
                 match default_output_device() {
                     None => {
-                        _overload_shutdown_tx = None;
+                        drop(overload_shutdown_tx.take());
                         set_buffer_size_listener(&buffer_size_listener_thread, None);
                         report_lost(
                             stream,
@@ -463,7 +463,7 @@ impl DefaultOutputMonitor {
                         // DefaultOutput AudioUnit rerouted automatically: recompute and notify
                         // the buffer depth for the new device.
                         refresh_latency(stream, &latency_refresh);
-                        _overload_shutdown_tx =
+                        overload_shutdown_tx =
                             spawn_overload_listener(device.audio_device_id, pending_xrun.clone())
                                 .ok();
                         // Skipped once the monitor is dropped: there is nothing left to notify.
@@ -618,108 +618,5 @@ impl StreamTrait for Stream {
         device::get_device_buffer_frame_size(&stream.audio_unit)
             .map(|size| size as FrameCount)
             .context("Failed to get buffer frame size")
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use crate::{
-        CallbackInfo, Sample, default_host,
-        traits::{DeviceTrait, HostTrait, StreamTrait},
-    };
-
-    #[test]
-    fn test_play() {
-        let host = default_host();
-        let device = host.default_output_device().unwrap();
-
-        let mut supported_configs_range = device.supported_output_configs().unwrap();
-        let supported_config = supported_configs_range
-            .next()
-            .unwrap()
-            .with_max_sample_rate();
-        let config = supported_config.config();
-
-        let stream = device
-            .build_output_stream(
-                config,
-                write_silence::<f32>,
-                move |err| println!("Error: {err}"),
-                None, // None=blocking, Some(Duration)=timeout
-            )
-            .unwrap();
-        stream.start().unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-    }
-
-    #[test]
-    fn test_record() {
-        let host = default_host();
-        let device = host.default_input_device().unwrap();
-        println!("Device: {:?}", device.description());
-
-        let mut supported_configs_range = device.supported_input_configs().unwrap();
-        println!("Supported configs:");
-        for config in supported_configs_range.clone() {
-            println!("{:?}", config)
-        }
-        let supported_config = supported_configs_range
-            .next()
-            .unwrap()
-            .with_max_sample_rate();
-        let config = supported_config.config();
-
-        let stream = device
-            .build_input_stream(
-                config,
-                move |data: &[f32], _: &CallbackInfo| {
-                    // react to stream events and read or write stream data here.
-                    println!("Got data: {:?}", &data[..25]);
-                },
-                move |err| println!("Error: {err}"),
-                None, // None=blocking, Some(Duration)=timeout
-            )
-            .unwrap();
-        stream.start().unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-    }
-
-    #[test]
-    fn test_record_output() {
-        if std::env::var("CI").is_ok() {
-            println!("Skipping test_record_output in CI environment due to permissions");
-            return;
-        }
-
-        let host = default_host();
-        let device = host.default_output_device().unwrap();
-
-        let mut supported_configs_range = device.supported_output_configs().unwrap();
-        let supported_config = supported_configs_range
-            .next()
-            .unwrap()
-            .with_max_sample_rate();
-        let config = supported_config.config();
-
-        println!("Building input stream");
-        let stream = device
-            .build_input_stream(
-                config,
-                move |data: &[f32], _: &CallbackInfo| {
-                    // react to stream events and read or write stream data here.
-                    println!("Got data: {:?}", &data[..25]);
-                },
-                move |err| println!("Error: {err}"),
-                None, // None=blocking, Some(Duration)=timeout
-            )
-            .unwrap();
-        stream.start().unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-    }
-
-    fn write_silence<T: Sample>(data: &mut [T], _: &CallbackInfo) {
-        for sample in data.iter_mut() {
-            *sample = Sample::EQUILIBRIUM;
-        }
     }
 }

@@ -21,10 +21,8 @@ mod macos;
     unused_imports,
     reason = "re-exported for public API via platform module"
 )]
-pub use self::ios::{
-    Device, Host, Stream,
-    enumerate::{Devices, SupportedInputConfigs, SupportedOutputConfigs},
-};
+pub use self::ios::{Device, Host, Stream, enumerate::Devices};
+
 #[cfg(target_os = "macos")]
 #[expect(
     unused_imports,

@@ -12,9 +12,7 @@ use super::{
 use crate::{DeviceDirection, SampleFormat};
 
 impl AudioDeviceInfo {
-    /**
-     * Request audio devices using Android Java API
-     */
+    /// Request audio devices using Android Java API
     pub fn request(direction: DeviceDirection) -> Result<Vec<AudioDeviceInfo>, String> {
         let context = get_context();
 

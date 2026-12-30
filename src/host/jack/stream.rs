@@ -4,11 +4,10 @@ use std::sync::{
 };
 
 use super::JACK_SAMPLE_FORMAT;
-use crate::host::try_emit_error;
 use crate::{
     CallbackInfo, ChannelCount, Data, DuplexCallbackInfo, Error, ErrorKind, FrameCount, ResultExt,
     Sample, SampleRate, StreamInstant, StreamTimestamp,
-    host::{ErrorCallbackArc, emit_error, frames_to_duration, wait_for_drain},
+    host::{ErrorCallbackArc, emit_error, frames_to_duration, try_emit_error, wait_for_drain},
     traits::StreamTrait,
 };
 
@@ -648,9 +647,9 @@ fn hardware_latency_frames<PS>(
 ) -> Option<FrameCount> {
     let frames = ports
         .iter()
-        .map(|port| {
+        .filter_map(|port| {
             // This reads a cached value and is documented as safe to call from the process callback.
-            port.get_latency_range(mode).1
+            port.get_latency_range(mode).ok().map(|range| range.1)
         })
         .max() // conservative: use worst-case latency across all ports
         .unwrap_or(0);

@@ -5,11 +5,11 @@ use std::{
 };
 
 use super::sys;
-pub use crate::iter::{SupportedInputConfigs, SupportedOutputConfigs};
 use crate::{
     ChannelCount, DeviceDescription, DeviceDescriptionBuilder, DeviceId, Error, ErrorKind,
     FrameCount, SampleFormat, SampleRate, SupportedBufferSize, SupportedStreamConfig,
     SupportedStreamConfigRange, host::asio::stream::load_driver_err, host::com,
+    iter::SupportedSimplexConfigs,
 };
 
 /// An ASIO Device
@@ -54,10 +54,18 @@ impl Device {
         Ok(DeviceId::new(crate::platform::HostId::Asio, &self.name))
     }
 
+    pub fn supports_input(&self) -> bool {
+        self.channels_in > 0 && self.input_sample_format.is_some()
+    }
+
+    pub fn supports_output(&self) -> bool {
+        self.channels_out > 0 && self.output_sample_format.is_some()
+    }
+
     /// Gets the supported input configs.
     /// TODO currently only supports the default.
     /// Need to find all possible configs.
-    pub fn supported_input_configs(&self) -> Result<SupportedInputConfigs, Error> {
+    pub fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         let default = self.default_input_config()?;
         Ok(self.configs_for(default).into_iter())
     }
@@ -65,7 +73,7 @@ impl Device {
     /// Gets the supported output configs.
     /// TODO currently only supports the default.
     /// Need to find all possible configs.
-    pub fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    pub fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         let default = self.default_output_config()?;
         Ok(self.configs_for(default).into_iter())
     }
@@ -248,17 +256,14 @@ impl Iterator for Devices {
 }
 
 pub(crate) fn convert_data_type(ty: &sys::AsioSampleType) -> Option<SampleFormat> {
+    use sys::AsioSampleType::*;
+
     let fmt = match *ty {
-        sys::AsioSampleType::ASIOSTInt16MSB => SampleFormat::I16,
-        sys::AsioSampleType::ASIOSTInt16LSB => SampleFormat::I16,
-        sys::AsioSampleType::ASIOSTInt24MSB => SampleFormat::I24,
-        sys::AsioSampleType::ASIOSTInt24LSB => SampleFormat::I24,
-        sys::AsioSampleType::ASIOSTInt32MSB => SampleFormat::I32,
-        sys::AsioSampleType::ASIOSTInt32LSB => SampleFormat::I32,
-        sys::AsioSampleType::ASIOSTFloat32MSB => SampleFormat::F32,
-        sys::AsioSampleType::ASIOSTFloat32LSB => SampleFormat::F32,
-        sys::AsioSampleType::ASIOSTFloat64MSB => SampleFormat::F64,
-        sys::AsioSampleType::ASIOSTFloat64LSB => SampleFormat::F64,
+        ASIOSTInt16MSB | ASIOSTInt16LSB => SampleFormat::I16,
+        ASIOSTInt24MSB | ASIOSTInt24LSB => SampleFormat::I24,
+        ASIOSTInt32MSB | ASIOSTInt32LSB => SampleFormat::I32,
+        ASIOSTFloat32MSB | ASIOSTFloat32LSB => SampleFormat::F32,
+        ASIOSTFloat64MSB | ASIOSTFloat64LSB => SampleFormat::F64,
         _ => return None,
     };
     Some(fmt)

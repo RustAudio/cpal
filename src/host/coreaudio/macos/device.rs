@@ -41,7 +41,6 @@ use objc2_core_audio_types::{
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
-pub use super::enumerate::{SupportedInputConfigs, SupportedOutputConfigs};
 use super::{
     DefaultOutputMonitor, DisconnectManager, Monitor, Stream, asbd_from_config, check_os_status,
     format::{set_physical_format, set_sample_rate},
@@ -59,6 +58,7 @@ use crate::{
         equilibrium::fill_equilibrium,
         frames_to_duration, try_emit_error,
     },
+    iter::{SupportedDuplexConfigs, SupportedSimplexConfigs},
     traits::DeviceTrait,
 };
 
@@ -117,8 +117,8 @@ fn get_io_buffer_frame_size_range(device_id: AudioDeviceID) -> Result<SupportedB
 }
 
 impl DeviceTrait for Device {
-    type SupportedInputConfigs = SupportedInputConfigs;
-    type SupportedOutputConfigs = SupportedOutputConfigs;
+    type SupportedSimplexConfigs = SupportedSimplexConfigs;
+    type SupportedDuplexConfigs = SupportedDuplexConfigs;
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
@@ -129,12 +129,32 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
-    fn supported_input_configs(&self) -> Result<Self::SupportedInputConfigs, Error> {
+    fn supports_input(&self) -> bool {
+        self.channel_count(kAudioObjectPropertyScopeInput)
+            .is_ok_and(|n| n > 0)
+    }
+
+    fn supports_output(&self) -> bool {
+        self.channel_count(kAudioObjectPropertyScopeOutput)
+            .is_ok_and(|n| n > 0)
+    }
+
+    fn supports_loopback(&self) -> bool {
+        // [TODO] check the MacOS version, 14.2 to 14.5 would compile but not support loopback
+        self.supports_output()
+    }
+
+    fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_input_configs(self)
     }
 
-    fn supported_output_configs(&self) -> Result<Self::SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
         Device::supported_output_configs(self)
+    }
+
+    fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        // Loopback taps the device's output, so they share configs
+        self.supported_output_configs()
     }
 
     fn default_input_config(&self) -> Result<SupportedStreamConfig, Error> {
@@ -143,6 +163,11 @@ impl DeviceTrait for Device {
 
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         Device::default_output_config(self)
+    }
+
+    fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        // Loopback taps the device's output, so they share configs
+        self.default_output_config()
     }
 
     fn build_input_stream_raw<D, E>(
@@ -180,6 +205,28 @@ impl DeviceTrait for Device {
         E: FnMut(Error) + Send + 'static,
     {
         Device::build_output_stream_raw(
+            self,
+            config,
+            sample_format,
+            data_callback,
+            error_callback,
+            timeout,
+        )
+    }
+
+    fn build_loopback_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Self::Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        Device::build_loopback_stream_raw(
             self,
             config,
             sample_format,
@@ -311,13 +358,10 @@ impl Device {
         }
     }
 
-    // Logic re-used between `supported_input_configs` and `supported_output_configs`.
+    /// Sums the channels of all the device's buffers in `scope`.
     #[expect(clippy::cast_ptr_alignment)]
-    fn supported_configs(
-        &self,
-        scope: AudioObjectPropertyScope,
-    ) -> Result<SupportedOutputConfigs, Error> {
-        let mut property_address = AudioObjectPropertyAddress {
+    fn channel_count(&self, scope: AudioObjectPropertyScope) -> Result<usize, Error> {
+        let property_address = AudioObjectPropertyAddress {
             mSelector: kAudioDevicePropertyStreamConfiguration,
             mScope: scope,
             mElement: kAudioObjectPropertyElementMain,
@@ -354,7 +398,7 @@ impl Device {
             let n_buffers = core::ptr::read_unaligned(nb_ptr) as usize;
             // If there are no buffers, skip.
             if n_buffers == 0 {
-                return Ok(vec![].into_iter());
+                return Ok(0);
             }
 
             // Count the number of channels as the sum of all channels in all output buffers.
@@ -367,9 +411,28 @@ impl Device {
                 let buf: AudioBuffer = core::ptr::read_unaligned(buf_ptr);
                 n_channels += buf.mNumberChannels as usize;
             }
+            Ok(n_channels)
+        }
+    }
 
+    // Logic re-used between `supported_input_configs` and `supported_output_configs`.
+    fn supported_configs(
+        &self,
+        scope: AudioObjectPropertyScope,
+    ) -> Result<SupportedSimplexConfigs, Error> {
+        let n_channels = self.channel_count(scope)?;
+        if n_channels == 0 {
+            return Err(Error::new(ErrorKind::UnsupportedOperation));
+        }
+
+        let property_address = AudioObjectPropertyAddress {
+            mSelector: kAudioDevicePropertyAvailableNominalSampleRates,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+
+        unsafe {
             // Get available sample rate ranges.
-            property_address.mSelector = kAudioDevicePropertyAvailableNominalSampleRates;
             // SAFETY: kAudioDevicePropertyAvailableNominalSampleRates is documented to return an
             // array of AudioValueRange.
             let ranges: Vec<AudioValueRange> =
@@ -439,11 +502,11 @@ impl Device {
         }
     }
 
-    fn supported_input_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_input_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         self.supported_configs(kAudioObjectPropertyScopeInput)
     }
 
-    fn supported_output_configs(&self) -> Result<SupportedOutputConfigs, Error> {
+    fn supported_output_configs(&self) -> Result<SupportedSimplexConfigs, Error> {
         self.supported_configs(kAudioObjectPropertyScopeOutput)
     }
 
@@ -451,6 +514,17 @@ impl Device {
         &self,
         scope: AudioObjectPropertyScope,
     ) -> Result<SupportedStreamConfig, Error> {
+        #[allow(non_upper_case_globals)]
+        if !matches!(
+            scope,
+            kAudioObjectPropertyScopeInput | kAudioObjectPropertyScopeOutput
+        ) {
+            return Err(Error::with_message(
+                ErrorKind::BackendError, // internal error, this function should never be called with any other scope
+                "Unexpected audio property scope",
+            ));
+        }
+
         let property_address = AudioObjectPropertyAddress {
             mSelector: kAudioDevicePropertyStreamFormat,
             mScope: scope,
@@ -494,16 +568,6 @@ impl Device {
                 }
             };
 
-            #[allow(non_upper_case_globals)]
-            match scope {
-                kAudioObjectPropertyScopeInput | kAudioObjectPropertyScopeOutput => {}
-                _ => {
-                    return Err(Error::with_message(
-                        ErrorKind::UnsupportedOperation,
-                        "Unexpected audio property scope",
-                    ));
-                }
-            }
             let buffer_size = get_io_buffer_frame_size_range(self.audio_device_id)?;
 
             let config = SupportedStreamConfig {
@@ -523,14 +587,6 @@ impl Device {
     fn default_output_config(&self) -> Result<SupportedStreamConfig, Error> {
         self.default_config(kAudioObjectPropertyScopeOutput)
     }
-
-    /// Check if this device supports input (recording).
-    fn supports_input(&self) -> bool {
-        // Check if the device has input channels by trying to get its input configuration
-        self.supported_input_configs()
-            .map(|mut configs| configs.next().is_some())
-            .unwrap_or(false)
-    }
 }
 
 impl Device {
@@ -538,7 +594,7 @@ impl Device {
         &self,
         config: StreamConfig,
         sample_format: SampleFormat,
-        mut data_callback: D,
+        data_callback: D,
         error_callback: E,
         timeout: Option<Duration>,
     ) -> Result<Stream, Error>
@@ -547,6 +603,15 @@ impl Device {
         E: FnMut(Error) + Send + 'static,
     {
         crate::validate_stream_config(&config)?;
+
+        // If the device doesn't support input, return `ErrorKind::UnsupportedOperation`, before it falls
+        // through to `ErrorKind::UnsupportedConfig`.
+        if !DeviceTrait::supports_input(self) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support input",
+            ));
+        }
 
         // One budget for every wait below, not one per step.
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
@@ -570,17 +635,98 @@ impl Device {
             set_sample_rate(self.audio_device_id, config.sample_rate, deadline)?;
         }
 
-        let mut loopback_aggregate: Option<LoopbackDevice> = None;
-        let mut audio_unit = if self.supports_input() {
-            audio_unit_from_device(self, AudioUnitMode::Input)?
-        } else {
-            loopback_aggregate.replace(LoopbackDevice::from_device(self)?);
-            audio_unit_from_device(
-                &loopback_aggregate.as_ref().unwrap().aggregate_device,
-                AudioUnitMode::Input,
-            )?
-        };
+        let audio_unit = audio_unit_from_device(self, AudioUnitMode::Input)?;
 
+        self.build_input_stream_from_unit(
+            audio_unit,
+            None,
+            config,
+            sample_format,
+            data_callback,
+            error_callback,
+        )
+    }
+
+    fn build_loopback_stream_raw<D, E>(
+        &self,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        data_callback: D,
+        error_callback: E,
+        timeout: Option<Duration>,
+    ) -> Result<Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
+        crate::validate_stream_config(&config)?;
+
+        if !DeviceTrait::supports_loopback(self) {
+            return Err(Error::with_message(
+                ErrorKind::UnsupportedOperation,
+                "Device does not support loopback", // as it is an input device
+            ));
+        }
+
+        // One budget for every wait below, not one per step.
+        let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
+
+        // Set the physical stream format (bit depth + sample rate) on the hardware device.
+        // This avoids unnecessary format conversions, which is especially important on aggregate
+        // devices. Falls back to sample-rate-only if no matching physical format is available, or
+        // if the closest match found doesn't actually run at the requested rate.
+        //
+        // For loopback, I think this can be removed, as it would only change the input part
+        // of the device, and while it ran originally, I don't think it served any purpose.
+        //
+        // If however ScopeInput counts for loopback, this should definitely stay. I've kept
+        // it for now to preserve the exact behaviour from beforehand
+        if !set_physical_format(
+            self.audio_device_id,
+            kAudioObjectPropertyScopeInput,
+            config.sample_rate,
+            config.channels,
+            sample_format,
+            deadline,
+        )
+        .is_ok_and(|asbd| (asbd.mSampleRate - config.sample_rate as f64).abs() < 1.0)
+        {
+            set_sample_rate(self.audio_device_id, config.sample_rate, deadline)?;
+        }
+
+        // The device being looped back is output-only, so there is no input-scope physical
+        // format to set on it; only the sample rate applies.
+        set_sample_rate(self.audio_device_id, config.sample_rate, deadline)?;
+
+        let loopback_aggregate = LoopbackDevice::from_device(self)?;
+        let audio_unit =
+            audio_unit_from_device(&loopback_aggregate.aggregate_device, AudioUnitMode::Input)?;
+
+        self.build_input_stream_from_unit(
+            audio_unit,
+            Some(loopback_aggregate),
+            config,
+            sample_format,
+            data_callback,
+            error_callback,
+        )
+    }
+
+    /// Shared tail for input and loopback capture: configures the format on an already-created
+    /// input AudioUnit, installs the capture callback, and assembles the `Stream`.
+    fn build_input_stream_from_unit<D, E>(
+        &self,
+        mut audio_unit: AudioUnit,
+        loopback_aggregate: Option<LoopbackDevice>,
+        config: StreamConfig,
+        sample_format: SampleFormat,
+        mut data_callback: D,
+        error_callback: E,
+    ) -> Result<Stream, Error>
+    where
+        D: FnMut(&Data, &CallbackInfo) + Send + 'static,
+        E: FnMut(Error) + Send + 'static,
+    {
         // The scope and element for working with a device's input stream.
         let scope = Scope::Output;
         let element = Element::Input;

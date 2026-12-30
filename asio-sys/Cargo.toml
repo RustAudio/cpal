@@ -17,7 +17,7 @@ maintenance = { status = "actively-developed" }
 
 [build-dependencies]
 bindgen = "0.72"
-walkdir = "2"
+walkdir = "3"
 cc = "1.2"
 
 [dependencies]
