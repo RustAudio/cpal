@@ -87,7 +87,7 @@ impl ProcessTapApi {
                 Error::with_message(
                     ErrorKind::UnsupportedOperation,
                     format!(
-                        "loopback recording requires macOS 14.2 or later ({} is unavailable)",
+                        "process taps require macOS 14.2 or later ({} is unavailable)",
                         name.to_string_lossy()
                     ),
                 )
