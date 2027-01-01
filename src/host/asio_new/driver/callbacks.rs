@@ -245,6 +245,10 @@ where
     pub fn set_buffers(&mut self, in_: Buffer<In>, out: Buffer<Out>) {
         self.buffers = Some(Buffers { in_, out });
     }
+
+    pub fn set_latencies(&mut self, latencies: [Duration; 2]) {
+        self.latencies = latencies;
+    }
     
     /// Called by either [`BufferSwitch`] or [`BufferSwitchTimeInfo`]
     fn buffer_switch_either(&mut self, direct_process: Bool, side: usize, cb_time: StreamInstant) {
