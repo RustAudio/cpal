@@ -116,7 +116,29 @@ const DEFAULT_TIMEOUT_NANOS: i64 = 2_000_000_000;
 pub struct Host;
 
 #[derive(Clone, Debug)]
-pub struct Device(Option<AudioDeviceInfo>);
+pub struct Device {
+    info: Option<AudioDeviceInfo>,
+    low_latency_input: bool,
+}
+
+impl Device {
+    fn new(info: Option<AudioDeviceInfo>) -> Self {
+        Self {
+            info,
+            low_latency_input: true,
+        }
+    }
+
+    /// Whether input streams request `PERFORMANCE_MODE_LOW_LATENCY` with the `realtime` feature.
+    /// Enabled by default; output streams are not affected.
+    ///
+    /// The low latency capture path of some devices (e.g. Xiaomi Mi 9 SE) silently drops frames.
+    /// Disable this to trade input latency for reliable capture.
+    pub fn low_latency_input(mut self, enabled: bool) -> Self {
+        self.low_latency_input = enabled;
+        self
+    }
+}
 
 /// Stream wraps AudioStream in Arc<Mutex<>> to provide Send + Sync semantics.
 ///
@@ -178,20 +200,20 @@ impl HostTrait for Host {
         if let Ok(devices) = AudioDeviceInfo::request(DeviceDirection::Duplex) {
             Ok(devices
                 .into_iter()
-                .map(|d| Device(Some(d)))
+                .map(|d| Device::new(Some(d)))
                 .collect::<Vec<_>>()
                 .into_iter())
         } else {
-            Ok(vec![Device(None)].into_iter())
+            Ok(vec![Device::new(None)].into_iter())
         }
     }
 
     fn default_input_device(&self) -> Option<Self::Device> {
-        Some(Device(None))
+        Some(Device::new(None))
     }
 
     fn default_output_device(&self) -> Option<Self::Device> {
-        Some(Device(None))
+        Some(Device::new(None))
     }
 }
 
@@ -274,7 +296,7 @@ fn configure_for_device(
     device: &Device,
     config: StreamConfig,
 ) -> ndk::audio::AudioStreamBuilder {
-    let mut builder = if let Some(info) = &device.0 {
+    let mut builder = if let Some(info) = &device.info {
         builder.device_id(info.id)
     } else {
         builder
@@ -312,7 +334,10 @@ where
     D: FnMut(&Data, &CallbackInfo) + Send + 'static,
     E: FnMut(Error) + Send + 'static,
 {
-    let builder = configure_for_device(builder, device, config);
+    let mut builder = configure_for_device(builder, device, config);
+    if !device.low_latency_input {
+        builder = builder.performance_mode(ndk::audio::AudioPerformanceMode::None);
+    }
     let channel_count = config.channels as i32;
     let sample_rate = config.sample_rate;
 
@@ -325,7 +350,7 @@ where
     let draining_for_data = draining.clone();
 
     #[cfg(feature = "realtime")]
-    let mut rt_checked = false;
+    let mut rt_checked = !device.low_latency_input;
     #[cfg(feature = "realtime")]
     let error_callback_for_rt = error_callback.clone();
 
@@ -573,7 +598,7 @@ impl DeviceTrait for Device {
     type Stream = Stream;
 
     fn description(&self) -> Result<DeviceDescription, Error> {
-        match &self.0 {
+        match &self.info {
             None => Ok(DeviceDescriptionBuilder::new("Default Device").build()),
             Some(info) => {
                 let device_type: DeviceType = info.device_type.into();
@@ -597,7 +622,7 @@ impl DeviceTrait for Device {
     }
 
     fn id(&self) -> Result<DeviceId, Error> {
-        let device_str = match &self.0 {
+        let device_str = match &self.info {
             None => "-1".to_string(), // Default device
             Some(info) => info.id.to_string(),
         };
@@ -605,19 +630,19 @@ impl DeviceTrait for Device {
     }
 
     fn supports_input(&self) -> bool {
-        self.0
+        self.info
             .as_ref()
             .is_none_or(|info| info.direction != DeviceDirection::Output)
     }
 
     fn supports_output(&self) -> bool {
-        self.0
+        self.info
             .as_ref()
             .is_none_or(|info| info.direction != DeviceDirection::Input)
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
-        if let Some(info) = &self.0 {
+        if let Some(info) = &self.info {
             // Output-only devices do not support input
             if matches!(info.direction, DeviceDirection::Output) {
                 return Err(Error::with_message(
@@ -632,7 +657,7 @@ impl DeviceTrait for Device {
     }
 
     fn supported_output_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
-        if let Some(info) = &self.0 {
+        if let Some(info) = &self.info {
             // Input-only devices do not support output
             if matches!(info.direction, DeviceDirection::Input) {
                 return Err(Error::with_message(
@@ -773,7 +798,7 @@ impl DeviceTrait for Device {
 
 impl PartialEq for Device {
     fn eq(&self, other: &Self) -> bool {
-        match (&self.0, &other.0) {
+        match (&self.info, &other.info) {
             (None, None) => true,
             (Some(a), Some(b)) => a.id == b.id,
             _ => false,
@@ -792,7 +817,7 @@ impl fmt::Display for Device {
 
 impl Hash for Device {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.as_ref().map(|i| i.id).hash(state);
+        self.info.as_ref().map(|i| i.id).hash(state);
     }
 }
 
