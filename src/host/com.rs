@@ -4,7 +4,10 @@ use std::{io::Error as IoError, marker::PhantomData};
 
 use windows::Win32::{
     Foundation::RPC_E_CHANGED_MODE,
-    System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
+    System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree,
+        CoUninitialize,
+    },
 };
 
 thread_local!(static COM_INITIALIZED: ComInitialized = {
@@ -62,4 +65,30 @@ impl Drop for ComString {
 /// Ensures that COM is initialized in this thread.
 pub fn com_initialized() {
     COM_INITIALIZED.with(|_| {});
+}
+
+/// Temporarily ensures COM is initialized on the current thread by joining the MTA if the thread
+/// has no apartment yet, and balances the initialization on drop.
+///
+/// Unlike [`com_initialized`], this does not permanently turn foreign threads (such as Windows
+/// thread-pool workers) into STAs.
+pub(crate) struct ScopedComMta {
+    uninitialize: bool,
+}
+
+impl ScopedComMta {
+    pub(crate) fn new() -> Self {
+        let result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        Self {
+            uninitialize: result.is_ok(),
+        }
+    }
+}
+
+impl Drop for ScopedComMta {
+    fn drop(&mut self) {
+        if self.uninitialize {
+            unsafe { CoUninitialize() };
+        }
+    }
 }
