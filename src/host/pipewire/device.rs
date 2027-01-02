@@ -220,6 +220,10 @@ impl DeviceTrait for Device {
         Ok(DeviceId::new(HostId::PipeWire, &self.node_name))
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::PipeWire
+    }
+
     fn description(&self) -> Result<DeviceDescription, Error> {
         let mut builder = DeviceDescriptionBuilder::new(&self.description)
             .direction(self.direction)

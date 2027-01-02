@@ -216,6 +216,10 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Jack
+    }
+
     fn supports_input(&self) -> bool {
         self.is_input()
     }

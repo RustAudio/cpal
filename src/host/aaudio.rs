@@ -604,6 +604,10 @@ impl DeviceTrait for Device {
         Ok(DeviceId::new(crate::platform::HostId::AAudio, device_str))
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::AAudio
+    }
+
     fn supports_input(&self) -> bool {
         self.0
             .as_ref()

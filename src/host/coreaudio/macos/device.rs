@@ -129,6 +129,10 @@ impl DeviceTrait for Device {
         Device::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::CoreAudio
+    }
+
     fn supports_input(&self) -> bool {
         self.channel_count(kAudioObjectPropertyScopeInput)
             .is_ok_and(|n| n > 0)

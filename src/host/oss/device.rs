@@ -178,6 +178,10 @@ impl DeviceTrait for Device {
         ))
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Oss
+    }
+
     fn supports_input(&self) -> bool {
         matches!(
             self.direction,

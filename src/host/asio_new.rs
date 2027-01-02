@@ -156,6 +156,10 @@ impl DeviceTrait for Device {
         self.0.id().pipe(Ok)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::AsioNew
+    }
+
     fn supported_input_configs(&self) -> CpalResult<Self::SupportedSimplexConfigs> {
         self.0.supported_configs::<true>()
     }

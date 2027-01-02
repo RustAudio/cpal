@@ -49,6 +49,10 @@ impl DeviceTrait for Device {
         Self::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Alsa
+    }
+
     // Override trait defaults to avoid opening devices during enumeration.
     //
     // ALSA does not guarantee transactional cleanup on failed snd_pcm_open(). Opening plugins like

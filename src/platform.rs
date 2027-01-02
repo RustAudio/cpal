@@ -403,6 +403,15 @@ macro_rules! impl_platform_host {
                 }
             }
 
+            fn host(&self) -> HostId {
+                match self.0 {
+                    $(
+                        $(#[cfg($feat)])?
+                        DeviceInner::$HostVariant(_) => HostId::$HostVariant,
+                    )*
+                }
+            }
+
             fn supports_input(&self) -> bool {
                 match self.0 {
                     $(

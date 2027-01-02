@@ -98,6 +98,10 @@ impl DeviceTrait for Device {
         Self::id(self)
     }
 
+    fn host(&self) -> crate::platform::HostId {
+        crate::platform::HostId::Wasapi
+    }
+
     fn supports_input(&self) -> bool {
         self.data_flow() == Audio::eCapture
     }
