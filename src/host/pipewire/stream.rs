@@ -33,7 +33,7 @@ use pipewire::{
 };
 
 #[cfg(all(target_os = "linux", feature = "realtime"))]
-use super::rt_promote::RtPromoter;
+use super::rt_promote::{RtPromoteRequester, RtPromoter};
 use crate::{
     CallbackInfo, Data, Error, ErrorKind, FrameCount, SampleFormat, StreamConfig, StreamInstant,
     StreamTimestamp,
@@ -301,7 +301,7 @@ pub struct UserData<D> {
     #[cfg(feature = "realtime")]
     rt_promoted_frames: FrameCount,
     #[cfg(all(target_os = "linux", feature = "realtime"))]
-    rt_promoter: Option<RtPromoter>,
+    rt_promote_requester: Option<RtPromoteRequester>,
 }
 
 impl<D> UserData<D> {
@@ -311,8 +311,8 @@ impl<D> UserData<D> {
         self.rt_promoted_frames = frames;
 
         #[cfg(target_os = "linux")]
-        if let Some(promoter) = &self.rt_promoter {
-            promoter.request(frames);
+        if let Some(promote_requester) = &self.rt_promote_requester {
+            promote_requester.request(frames);
         }
 
         #[cfg(not(target_os = "linux"))]
@@ -472,6 +472,8 @@ where
 }
 
 pub struct StreamData<D> {
+    #[cfg(all(target_os = "linux", feature = "realtime"))]
+    pub rt_promoter: Option<RtPromoter>,
     pub mainloop: MainLoopRc,
     pub listener: StreamListener<UserData<D>>,
     pub stream: StreamRc,
@@ -732,7 +734,7 @@ where
         #[cfg(feature = "realtime")]
         rt_promoted_frames: 0,
         #[cfg(all(target_os = "linux", feature = "realtime"))]
-        rt_promoter,
+        rt_promote_requester: rt_promoter.as_ref().map(|promoter| promoter.requester()),
     };
     let channels = config.channels as _;
     let rate = config.sample_rate as _;
@@ -926,6 +928,8 @@ where
     stream.connect(Direction::Output, None, flags, &mut params)?;
 
     Ok(StreamData {
+        #[cfg(all(target_os = "linux", feature = "realtime"))]
+        rt_promoter,
         mainloop,
         listener,
         stream,
@@ -1006,7 +1010,7 @@ where
         #[cfg(feature = "realtime")]
         rt_promoted_frames: 0,
         #[cfg(all(target_os = "linux", feature = "realtime"))]
-        rt_promoter,
+        rt_promote_requester: rt_promoter.as_ref().map(|promoter| promoter.requester()),
     };
 
     let channels = config.channels as _;
@@ -1179,6 +1183,8 @@ where
     stream.connect(Direction::Input, None, flags, &mut params)?;
 
     Ok(StreamData {
+        #[cfg(all(target_os = "linux", feature = "realtime"))]
+        rt_promoter,
         mainloop,
         listener,
         stream,

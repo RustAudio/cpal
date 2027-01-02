@@ -13,11 +13,24 @@ use crate::{
     host::{ErrorCallbackArc, emit_error},
 };
 
-pub(crate) struct RtPromoter {
+#[derive(Clone)]
+pub(crate) struct RtPromoteRequester {
     pending_frames: Arc<AtomicU32>,
-    shutdown: Arc<AtomicBool>,
     handle: Thread,
+}
+
+pub(crate) struct RtPromoter {
+    requester: RtPromoteRequester,
+    shutdown: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
+}
+
+impl RtPromoteRequester {
+    /// Hands a promotion request to the background thread; never blocks.
+    pub(crate) fn request(&self, frames: FrameCount) {
+        self.pending_frames.store(frames, Ordering::Relaxed);
+        self.handle.unpark();
+    }
 }
 
 impl RtPromoter {
@@ -83,25 +96,27 @@ impl RtPromoter {
             }
         };
 
-        Some(Self {
+        let requester = RtPromoteRequester {
             pending_frames,
-            shutdown,
             handle: join.thread().clone(),
+        };
+
+        Some(Self {
+            requester,
+            shutdown,
             join: Some(join),
         })
     }
 
-    /// Hands a promotion request to the background thread; never blocks.
-    pub(crate) fn request(&self, frames: FrameCount) {
-        self.pending_frames.store(frames, Ordering::Relaxed);
-        self.handle.unpark();
+    pub(crate) fn requester(&self) -> RtPromoteRequester {
+        self.requester.clone()
     }
 }
 
 impl Drop for RtPromoter {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Relaxed);
-        self.handle.unpark();
+        self.requester.handle.unpark();
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }
