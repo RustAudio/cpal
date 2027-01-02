@@ -182,9 +182,9 @@ impl Handle {
             .flat_map(|cfg| cfg.validate(&self.0))
             .collect::<CpalResult<_>>()?;
 
-        let latencies = self.latencies()?;
-
-        let (callbacks, context) = Callbacks::new(session, data_cb, error_cb, latencies);
+        // The latencies are placeholders until the buffers exist.
+        let (callbacks, context) =
+            Callbacks::new(session, data_cb, error_cb, [Duration::ZERO; 2]);
 
         // SAFETY:
         // `Callbacks` is pinned, and kept alive until the buffers got disposed.
@@ -201,6 +201,12 @@ impl Handle {
         let buffer_out = Buffer::<Out>::new(cfg_out.format, frame_count, buf_ptrs_out);
 
         context.lock().set_buffers(buffer_in, buffer_out);
+
+        // This has to come after `create_buffers`, or the driver reports the latencies
+        // for the previous buffer size. The context is not locked while querying, in
+        // case the driver calls back.
+        let latencies = self.latencies()?;
+        context.lock().set_latencies(latencies);
 
         Ok(callbacks)
     }
