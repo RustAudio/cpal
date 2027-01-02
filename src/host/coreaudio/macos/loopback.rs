@@ -11,8 +11,7 @@ static AGGREGATE_INSTANCE_COUNTER: AtomicU32 = AtomicU32::new(0);
 
 use objc2::{AnyThread, rc::Retained};
 use objc2_core_audio::{
-    AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
-    AudioHardwareDestroyAggregateDevice, AudioHardwareDestroyProcessTap,
+    AudioHardwareCreateAggregateDevice, AudioHardwareDestroyAggregateDevice,
     AudioObjectGetPropertyData, AudioObjectID, AudioObjectPropertyAddress, CATapDescription,
     CATapMuteBehavior, kAudioAggregateDeviceNameKey, kAudioAggregateDeviceTapAutoStartKey,
     kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
@@ -26,7 +25,10 @@ use objc2_core_foundation::{
 use objc2_foundation::{NSArray, NSNumber, NSString};
 
 use super::device::Device;
-use crate::{Error, ErrorKind, host::coreaudio::check_os_status};
+use crate::{
+    Error, ErrorKind,
+    host::coreaudio::{OSStatus, check_os_status},
+};
 type CFStringRef = *mut std::os::raw::c_void;
 
 impl Device {
@@ -65,6 +67,53 @@ impl Device {
     }
 }
 
+type CreateProcessTap =
+    unsafe extern "C-unwind" fn(*const CATapDescription, *mut AudioObjectID) -> OSStatus;
+type DestroyProcessTap = unsafe extern "C-unwind" fn(AudioObjectID) -> OSStatus;
+
+/// The process tap functions, which only exist from macOS 14.2.
+///
+/// They are looked up when loopback recording is requested rather than linked, so that
+/// applications targeting earlier macOS versions still launch there.
+struct ProcessTapApi {
+    create: CreateProcessTap,
+    destroy: DestroyProcessTap,
+}
+
+impl ProcessTapApi {
+    fn load() -> Result<Self, Error> {
+        let find = |name: &CStr| {
+            lookup_symbol(name).ok_or_else(|| {
+                Error::with_message(
+                    ErrorKind::UnsupportedOperation,
+                    format!(
+                        "process taps require macOS 14.2 or later ({} is unavailable)",
+                        name.to_string_lossy()
+                    ),
+                )
+            })
+        };
+        let create = find(c"AudioHardwareCreateProcessTap")?;
+        let destroy = find(c"AudioHardwareDestroyProcessTap")?;
+        // SAFETY: Both symbols are the CoreAudio functions whose signatures are declared above.
+        unsafe {
+            Ok(Self {
+                create: std::mem::transmute::<*mut c_void, CreateProcessTap>(create.as_ptr()),
+                destroy: std::mem::transmute::<*mut c_void, DestroyProcessTap>(destroy.as_ptr()),
+            })
+        }
+    }
+}
+
+pub(super) fn require_process_tap_api() -> Result<(), Error> {
+    ProcessTapApi::load().map(|_| ())
+}
+
+fn lookup_symbol(name: &CStr) -> Option<NonNull<c_void>> {
+    // SAFETY: `name` is NUL-terminated and `RTLD_DEFAULT` searches the loaded images.
+    NonNull::new(unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) })
+}
+
 /// An aggregate device with tap for recording system output.
 ///
 /// Its main difference with [`Device`] is that it's destroyed when dropped.
@@ -82,6 +131,8 @@ impl LoopbackDevice {
     /// Create a [`LoopbackDevice`] that records the sound
     /// output of `device`.
     pub fn from_device(device: &Device) -> Result<Self, Error> {
+        let process_tap = ProcessTapApi::load()?;
+
         // 1 - Create tap
 
         let pid = std::process::id();
@@ -109,8 +160,7 @@ impl LoopbackDevice {
 
         let mut tap_obj_id: MaybeUninit<AudioObjectID> = MaybeUninit::uninit();
         let tap_obj_id = unsafe {
-            let status =
-                AudioHardwareCreateProcessTap(Some(tap_desc.as_ref()), tap_obj_id.as_mut_ptr());
+            let status = (process_tap.create)(&*tap_desc, tap_obj_id.as_mut_ptr());
             check_os_status(status)?;
             tap_obj_id.assume_init()
         };
@@ -144,7 +194,9 @@ impl Drop for LoopbackDevice {
             // We don't check status to avoid panic during `drop`
             let _status =
                 AudioHardwareDestroyAggregateDevice(self.aggregate_device.audio_device_id);
-            let _status = AudioHardwareDestroyProcessTap(self.tap_id);
+            if let Ok(process_tap) = ProcessTapApi::load() {
+                let _status = (process_tap.destroy)(self.tap_id);
+            }
         }
     }
 }

@@ -54,7 +54,10 @@ use crate::{
     SupportedStreamConfigRange,
     host::{
         ErrorCallbackArc,
-        coreaudio::macos::{StreamInner, loopback::LoopbackDevice},
+        coreaudio::macos::{
+            StreamInner,
+            loopback::{LoopbackDevice, require_process_tap_api},
+        },
         equilibrium::fill_equilibrium,
         frames_to_duration, try_emit_error,
     },
@@ -141,7 +144,7 @@ impl DeviceTrait for Device {
 
     fn supports_loopback(&self) -> bool {
         // [TODO] check the MacOS version, 14.2 to 14.5 would compile but not support loopback
-        self.supports_output()
+        self.supports_output() && require_process_tap_api().is_ok()
     }
 
     fn supported_input_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
@@ -153,6 +156,7 @@ impl DeviceTrait for Device {
     }
 
     fn supported_loopback_configs(&self) -> Result<Self::SupportedSimplexConfigs, Error> {
+        require_process_tap_api()?;
         // Loopback taps the device's output, so they share configs
         self.supported_output_configs()
     }
@@ -166,6 +170,7 @@ impl DeviceTrait for Device {
     }
 
     fn default_loopback_config(&self) -> Result<SupportedStreamConfig, Error> {
+        require_process_tap_api()?;
         // Loopback taps the device's output, so they share configs
         self.default_output_config()
     }
@@ -660,6 +665,7 @@ impl Device {
         E: FnMut(Error) + Send + 'static,
     {
         crate::validate_stream_config(&config)?;
+        require_process_tap_api()?;
 
         if !DeviceTrait::supports_loopback(self) {
             return Err(Error::with_message(
