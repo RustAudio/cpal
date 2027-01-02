@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StreamInstant` creation is now `const`.
 - `SampleFormat` methods are now `const`, and take `self`.
 - Breaking: The `DeviceTrait::SupportedInputConfigs`, `SupportedOutputConfigs`, and `SupportedLoopbackConfigs` types were all merged into `DeviceTrait::SupportedSimplexConfigs`
+- Breaking: `SizedSample` is now sealed, as implementing it for a type that did not match its `FORMAT` allowed out-of-bounds access from safe code (see UPGRADING.md).
 - Renamed the `wasm-beep` and `audioworklet-beep` examples to `webaudio` and `audioworklet`.
 - **ALSA**: Update `alsa` dependency to 0.12.
 - **AudioWorklet**: `supports_input()` now returns `false` when `getUserMedia()` is unavailable, matching `default_input_device()`.

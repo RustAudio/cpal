@@ -230,6 +230,9 @@ impl Display for SampleFormat {
 /// This trait is automatically implemented for all primitive sample types and provides
 /// a way to determine the [`SampleFormat`] at compile time.
 ///
+/// It is sealed: [`Data::as_slice`](crate::Data::as_slice) relies on `Self` having the memory
+/// layout of [`FORMAT`](Self::FORMAT), so it cannot be implemented outside of cpal.
+///
 /// # Example
 ///
 /// ```
@@ -243,14 +246,20 @@ impl Display for SampleFormat {
     label = "this type cannot be used as a cpal audio sample",
     note = "cpal supports: i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, I24, U24"
 )]
-pub trait SizedSample: Sample {
+pub trait SizedSample: Sample + private::Sealed {
     /// The corresponding [`SampleFormat`] for this sample type.
     const FORMAT: SampleFormat;
+}
+
+mod private {
+    pub trait Sealed {}
 }
 
 macro_rules! impl_sized_sample {
     ($($sample_type:ty => $format:expr),* $(,)?) => {
         $(
+            impl private::Sealed for $sample_type {}
+
             impl SizedSample for $sample_type {
                 const FORMAT: SampleFormat = $format;
             }
