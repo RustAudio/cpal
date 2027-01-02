@@ -430,7 +430,7 @@ pub(super) fn output_loop<D, E>(
         }
 
         match reroute_if_needed(
-            Mode::Read,
+            Mode::Write,
             &ctl,
             &config,
             sample_format,
